@@ -33,7 +33,7 @@ Next step: <the exact next action, written so a fresh session can start from it>
 - [ ] 4. Plan and branches: <evidence>
 - [ ] 5. Implemented in full (tests written, nothing run): <evidence>
 - [ ] 6. Tests, once: <evidence>
-- [ ] 7. One /review, fixes re-checked: <evidence>
+- [ ] 7. One /code-review, fixes re-checked: <evidence>
 - [ ] 8. One hand test: <evidence>
 - [ ] 9. Pull request, review bot (two rounds at most) and tracker: <evidence>
 
@@ -53,22 +53,8 @@ Failing test: `<test name>` failed with "<message>"
 |---|---|---|
 
 ## Review
-| Dimension | Finding with `file:line` and failure, or "none, because ..." | What was done |
-|---|---|---|
-| Logic | | |
-| Bugs | | |
-| Code quality | | |
-| Scalability | | |
-| Maintenance | | |
-| Project standards | | |
-
-Three ways it could still be wrong:
-1. <way>: checked by <test or reading>, result <...>
-2. ...
-3. ...
-
-Over-engineering cuts: <what was cut, or "none">
-Reviewer agent: <report path>, <each point and what was done>
+| # | Severity | Finding with `file:line` and failure | Fix | Tests | Hand-test case, or the tests that cover it |
+|---|---|---|---|---|---|
 
 ## Hand test
 | Scenario | Platform, language, theme | Expected | Seen | Screenshot |
@@ -191,7 +177,7 @@ Sibling pull requests: <links | none: only <platform> changes | not needed becau
 | Module tests | `<command>` | <n> passed, <n> failed |
 | Full suite and static checks | `<command>` | <n> passed, <n> failed, or "not run: <reason>" |
 | Hand test (required) | <device, build, languages, themes> | <what was seen per scenario>, screenshots in `<path>` |
-| Review | `/review`: six dimensions, three ways it could be wrong, over-engineering cuts | per dimension: <n> fixed, or "none, because ..."; <n> lines cut |
+| Review | one `/code-review` at `high`, before the hand test | <n> findings fixed, each checked by its tests and a hand-test case |
 | Independent check | `reviewer` agent | <n> points, each fixed or decided by the owner; or "not needed: size s or m, no risky area" |
 | Review bot | `<REVIEW-BOT>` | round <n>: <comments>, fixed in <commits>; or "none configured" |
 

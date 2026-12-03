@@ -10,7 +10,6 @@ Third-party skills are not included in this kit. Where the source was recorded, 
 
 | Skill or command | What it does | Runs |
 |---|---|---|
-| `/review` (`kit/commands/review.md`) | One review per diff: `/code-review`, the project's own sides, one over-engineering pass | new |
 | `/graph` (`kit/skills/graph/`) | A large task as a small graph of subagents with contracts, gates and budgets | new |
 | `/architecture` (`kit/skills/architecture/`) | Chooses or learns a project's architecture, writes the contract, sets up the checks | new |
 | `scout`, `builder`, `reviewer`, `tester` (`kit/agents/`) | The four node types | new |
@@ -25,8 +24,8 @@ The three templates are generalized from private skills. Adapt them to your proj
 | Skill | What it does | Source | Runs |
 |---|---|---|---|
 | `/code-review` | Bug review in a fresh context | Built into Claude Code | 70 |
-| `ponytail-review` | Looks only for code to delete or simplify | One file from the ponytail plugin by Dietrich Gebert (MIT) | about 100 |
-| `/simplify` | Built-in alternative for the over-engineering pass | Built into Claude Code | – |
+| `ponytail-review` | Looks only for code to delete or simplify. Out of the review flow since 26 November 2026; kept for an occasional clean-up | One file from the ponytail plugin by Dietrich Gebert (MIT) | about 100 |
+| `/simplify` | Built-in clean-up pass for reuse and simpler code; not part of the review | Built into Claude Code | – |
 
 ## Platform work
 

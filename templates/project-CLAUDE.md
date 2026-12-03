@@ -12,7 +12,7 @@
 <lint or guard command>
 <release command>          # only the owner starts a release
 ```
-Slash commands: `/ship-ticket`, `/ship-design`, `/review`, `/graph`, `/architecture`, <your own>.
+Slash commands: `/ship-ticket`, `/ship-design`, `/code-review`, `/graph`, `/architecture`, <your own>.
 
 ## Hard rules (always)
 <Keep this list to what you have had to correct more than once. One line each, with the reason when it is not obvious. Number them so that skills and notes can point at "rule 7".>
@@ -24,7 +24,7 @@ Slash commands: `/ship-ticket`, `/ship-design`, `/review`, `/graph`, `/architect
 5. **Deliver every requested part.** Each part of a request is built in full, or named as not done with the reason. Never drop a part because it looks derivable, covered elsewhere, risky or out of scope: explain the concern and ask. Write tests for what you build.
 6. **Propose before implementing** anything not explicitly approved.
 7. **Subagents under control; no commits during work.** Work inline by default. One subagent is fine for a check by someone who did not write the code (`reviewer`), a device or browser hand test (`tester`) or a wide read-only search (`scout`). A task split across several subagents runs as `/graph`, started by the owner. A workflow runs only when the owner asks for one in their own words. No commits during work, except inside a skill that says so on its own branch, such as `/ship-ticket`. No destructive git.
-8. **One review per diff, run as `/review`.** `/code-review` first, then these sides read in full, each changed file with its callers: <your list, for example correctness and edge cases, concurrency and lifecycle, data loss, security and privacy, error handling and what the user sees, localization, design system, accessibility, performance, tests>. Then one over-engineering pass on the same diff; apply its cuts and report them. Findings by severity with `file:line` and a failure scenario, each reported once.
+8. **One review per diff: `/code-review` at `high`, nothing else.** One pass over the whole diff, read as a senior reviewer would: bugs, business logic, <your product's key paths, for example sign-up and purchase>, <your list of sides, for example concurrency and lifecycle, data loss, security and privacy, error handling and what the user sees, localization, design system, accessibility, performance, tests>, maintainability and scale. Findings by severity with `file:line` and a failure scenario, each reported once. A fix made after the review is not reviewed again: its tests are written with it, and its scenario goes into the hand test.
 9. **Fix what you find.** A real bug, a red test or a stale comment met on the way is fixed in the same pass, with the same checks as the requested work.
 
 ## Detailed rules (loaded when you touch matching files)

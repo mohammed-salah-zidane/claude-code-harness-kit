@@ -43,20 +43,18 @@ If you would rather not hand your setup to a prompt, copy the kit yourself. `-n`
 
 ```bash
 cd claude-code-harness-kit
-mkdir -p ~/.claude/agents ~/.claude/skills ~/.claude/commands ~/.claude/output-styles
+mkdir -p ~/.claude/agents ~/.claude/skills ~/.claude/output-styles
 cp -n kit/agents/*.md ~/.claude/agents/
 cp -Rn kit/skills/graph kit/skills/architecture ~/.claude/skills/
-cp -n kit/commands/review.md ~/.claude/commands/
 cp -n kit/output-styles/Concise.md ~/.claude/output-styles/
 ```
 
 Then:
 
-1. Add the four sections of `kit/global-CLAUDE.md` to `~/.claude/CLAUDE.md`.
+1. Add the sections of `kit/global-CLAUDE.md` to `~/.claude/CLAUDE.md`.
 2. Merge the keys of `templates/settings/global-settings.json` into `~/.claude/settings.json`. Replace the two `<...>` model values with models your plan includes, for example `opus`; the advisor must rank at or above the main model. `templates/settings/README.md` explains each key.
 3. Add the deny rules of `templates/settings/project-settings.json` to each project's `.claude/settings.json`.
-4. Type `/review` once. If Claude Code's built-in review answers instead of the kit's, rename the file to `full-review.md`, and write `/full-review` in place of `/review` in `~/.claude/CLAUDE.md`.
-5. Run `claude -p "/context"` before and after, to see what changed.
+4. Run `claude -p "/context"` before and after, to see what changed.
 
 The cleanup itself, deciding which plugins and skills to remove, is the part the prompt does for you.
 
@@ -69,7 +67,6 @@ The cleanup itself, deciding which plugins and skills to remove, is the part the
 | Graph run (`/graph`) | One large task split into subagents, called nodes, each with a contract. The lead session checks each node's result (the gate) before the next node starts. |
 | Advisor | A stronger model that Claude Code consults at decision points, set with `advisorModel`. |
 | Compact window | The context size at which Claude Code summarises the conversation to make room. |
-| Over-engineering pass | One review pass that only looks for code to delete: the built-in `/simplify`, or a dedicated skill. |
 
 ## What has been measured and what has not
 
@@ -87,7 +84,7 @@ The cleanup itself, deciding which plugins and skills to remove, is the part the
 | Path | What it is |
 |---|---|
 | `SETUP-PROMPT.md` | The prompt for Claude: measure, propose, clean up, install the kit, fix each project, verify, report. |
-| `kit/` | Files that go into `~/.claude` and work in every project: four agents, the `/graph` and `/architecture` skills, the `/review` command, four short global rules (`global-CLAUDE.md`), an output style. |
+| `kit/` | Files that go into `~/.claude` and work in every project: four agents, the `/graph` and `/architecture` skills, the short global rules (`global-CLAUDE.md`), an output style. |
 | `templates/skills/` | Three procedure skills to adapt to your own project: ship a ticket, ship a design, write release notes. |
 | `templates/project-CLAUDE.md` | A model for a project's CLAUDE.md. |
 | `RULES.md` | The working rules one product runs on, each with its reason, with the stack and the architecture taken out. |
@@ -110,11 +107,11 @@ The cleanup itself, deciding which plugins and skills to remove, is the part the
 
 **6. Ask the stronger model at the decision points only.** The advisor is worth a call on the plan, when a fix has failed twice, and before saying a long task is done. Each call re-reads the whole conversation.
 
-**7. One review per diff.** A bug review in a fresh context, then the sides your project cares about, then one pass that only looks for code to delete. Each finding is reported once. A diff that has not changed is not reviewed again.
+**7. One review per diff.** One `/code-review` at `high`, in a fresh context, read as a senior reviewer would: bugs, business logic, the product's key paths, the project's architecture and rules, maintainability and scale. Each finding is reported once. A diff that has not changed is not reviewed again, and neither is a fix made after the review: its tests and the hand test check it. An earlier version of this kit wrapped three passes in a `/review` command; the setup it comes from dropped the wrapper on 26 November 2026 and kept the one pass.
 
 **8. A procedure you repeat becomes a skill with phases, gates and a log.** Each phase names the proof it needs. The log is ticked after each phase, so a new session, or the same one after a compaction, continues without repeating work. Lessons from earlier runs live in a reference file with one heading per lesson, and only the matching ones are read. After a compaction a skill keeps only its first 5,000 tokens, so the rules go at the top.
 
-**9. Claim only what you ran.** A bug is confirmed by a test that fails for the reason given. A change a person can see is hand tested on a device, with screenshots kept. Anything not run is written "not run", with the reason.
+**9. Claim only what you ran.** A bug is confirmed from the code: the path a person takes to it, with `file:line`. Its test is written to fail on today's code and runs once, with the rest. A change a person can see is hand tested on a device, with screenshots kept. Anything not run is written "not run", with the reason.
 
 **10. No secret sits in a project file.** Keys go in the system keychain or in an environment variable set outside the repository.
 
@@ -145,7 +142,7 @@ Two traps it found on the way:
 
 1. **A ticket, not a plan file.** Every task starts as a ticket in the tracker, and a ship-ticket skill takes it from there: check that the ticket is real before changing anything, plan, build all of it, then run the tests once, one review, one hand test, open the pull request, and at most two review-bot rounds. A fix after that gets only the one check that proves it, and anything found on the way is fixed inside the same ticket. The skill keeps a log that survives a compaction, so no separate plan document is needed.
 2. **A design** goes through a ship-design skill: read the existing code, take every value from the design source, plan every platform together, build, compare on a device.
-3. **A review**, in any wording, is `/review` (or `/full-review` where the built-in name is taken): bugs first, then the project's own checklist, then a pass that only looks for code to delete.
+3. **A review**, in any wording, is one `/code-review` at `high` on the whole diff: bugs, business logic, the project's rules, maintainability and scale in one pass.
 4. **A large task with separable parts** is `/graph`. The lead writes a run file and asks the advisor about the plan. Each `builder` agent gets a written contract and a closed list of files it may touch. A `reviewer` that has not seen the code being written checks each part before the next one starts. A `tester` agent runs the app on a simulator or emulator. The review runs once at the end.
 5. **State lives in files**: the ship log, the evidence folder, the run file. Compacting or clearing loses nothing.
 6. **A correction becomes a memory note with its reason.** A rule repeated often moves into CLAUDE.md. A rule that must never bend becomes a hook or a deny rule.

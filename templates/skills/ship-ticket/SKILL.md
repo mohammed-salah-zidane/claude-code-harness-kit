@@ -1,6 +1,6 @@
 ---
 name: ship-ticket
-description: "Ship one <TRACKER> ticket end to end: check its claim, build the whole fix on every platform it touches, then run the tests once, one /review, one hand test, and open a pull request to <BASE-BRANCH> with at most two review-bot rounds. Use for /ship-ticket, a named ticket, or the next one. Never merges. Not for releases or designs (use ship-design)."
+description: "Ship one <TRACKER> ticket end to end: check its claim, build the whole fix on every platform it touches, then run the tests once, one /code-review, one hand test, and open a pull request to <BASE-BRANCH> with at most two review-bot rounds. Use for /ship-ticket, a named ticket, or the next one. Never merges. Not for releases or designs (use ship-design)."
 argument-hint: "<TICKET-KEY> | next [--plan] [--go] [--resume]"
 ---
 
@@ -29,7 +29,7 @@ Check the ticket, build all of it, then run each check once, in this order:
 1. Verdict from reading the code (phase 3). No test runs before phase 6.
 2. Build the whole change on every platform, tests written with the code, nothing run (phase 5).
 3. Tests once: new, module and full suites, static checks (phase 6).
-4. One `/review` of the whole diff, and its fixes (phase 7).
+4. One `/code-review` at `high` of the whole diff, and its fixes (phase 7).
 5. One hand test, after the review, by one `tester` (phase 8).
 6. The pull request, then the review bot, two rounds at most (phase 9).
 
@@ -37,11 +37,10 @@ Check the ticket, build all of it, then run each check once, in this order:
 
 | The fix | Its one check |
 |---|---|
-| Changes what a person sees | That scenario on the device |
-| Changes logic only | The test classes that cover it |
-| Touches sync, money, data loss, concurrency or security, or is more than a small edit | `/code-review` of that change only, plus its tests |
+| Made at step 4 (a review finding) | Its tests, and its scenario added to the hand test's case list |
+| Made at step 5 or 6 (after the hand test) | Its scenario on the device if a person can see it; otherwise the test classes that cover it |
 
-A fix made before the hand test needs no device check of its own: the hand test covers it. Log each re-check: the fix, the check chosen, the result. Merging, on the owner's word, adds one full suite on the merged tree.
+No fix is code-reviewed again, whatever it touches: the hand test checks the fixes in place of another review. So every review fix needs a hand-test case that reaches it; for a fix no person can reach, write in the case list which tests cover it. Log each re-check: the fix, the check chosen, the result. Merging, on the owner's word, adds one full suite on the merged tree.
 
 ## Rules
 
@@ -110,7 +109,7 @@ Why: a count you read is evidence; "tests pass" from memory is not.
 
 ## 7. Review, once
 
-Do: run `/review` once on the whole diff, each repository. It runs `/code-review`, the project's own review sides and the over-engineering pass, and reports each finding once. Fix each real finding or take it to the owner; apply the cuts, never cutting validation, error handling, security, accessibility or required tests. Re-check each fix once, by the table in "The flow". The diff is not reviewed again.
+Do: run `/code-review` at `high` once on the whole diff, each repository, and nothing else: no wrapper, no second pass. One pass checks bugs, business logic, the product's key paths, the project's rules and architecture, maintainability and scale, and reports each finding once. Fix each real finding or take it to the owner. Re-check each fix once, by the table in "The flow". Neither the diff nor a fix is reviewed again.
 Proof: the findings, the fixes and their re-checks.
 Why: one fresh-context review finds what the author missed; a second one on the same code finds the same things again.
 

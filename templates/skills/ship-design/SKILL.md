@@ -109,7 +109,7 @@ Why: this is where "it looks right but does not work" is caught.
 
 ## 10. Tests once, then one review
 
-Do: build every platform and run `<TEST-COMMAND>` once; fix every failure and rerun only what failed. Then run `/review` once on the whole diff. The sides it checks for a design: correctness (boundaries, signs, rounding, money types, time zones, missing values), concurrency, completeness, architecture, tokens and parity, strings, gating, and that replaced code is deleted. Fix every finding; a fix gets the one check that proves it (its tests, or a `/code-review` of that change for sync, money, data loss, concurrency or security), and the hand test in phase 11 covers what a person sees. The diff is not reviewed again.
+Do: build every platform and run `<TEST-COMMAND>` once; fix every failure and rerun only what failed. Then run `/code-review` at `high` once on the whole diff. The sides it checks for a design: correctness (boundaries, signs, rounding, money types, time zones, missing values), concurrency, completeness, architecture, tokens and parity, strings, gating, and that replaced code is deleted. Fix every finding; a fix gets its tests, and the hand test in phase 11 covers what a person sees. Neither the diff nor a fix is reviewed again.
 Proof: findings and fixes, written down.
 Why: reading your diff as a suspect's catches most of what a device catches slowly.
 

@@ -38,7 +38,7 @@ Then call the advisor once on the plan, before the first node starts.
 | Agent | Job | Default model | Never |
 |---|---|---|---|
 | `scout` | Reads, writes one fact file | Sonnet | Edits anything |
-| `builder` | Builds one part test first, inside a closed file list | Opus | Commits, or leaves its list |
+| `builder` | Builds one part with its tests (run by the lead at the end), inside a closed file list | Opus | Commits, or leaves its list |
 | `reviewer` | Checks a part against its contract | Opus | Edits, or sees your conclusions |
 | `tester` | Runs a case list on a device | Opus | Fixes code |
 
@@ -79,8 +79,8 @@ Run it before the next node starts:
 
 - Read the diff in full: `git diff --stat`, then each changed file. Nothing outside the node's list.
 - Re-run the exit commands yourself when the report's counts are the only proof.
-- A part that touches sync, money, data loss, concurrency or security gets one `reviewer` check against its contract. Every other part relies on this gate and the one `/review` at the end.
-- A change a person can see gets one `tester` run, with pictures beside the design.
+- A part that touches sync, money, data loss, concurrency or security gets one `reviewer` check against its contract. Every other part relies on this gate and the one `/code-review` at the end.
+- A change a person can see gets one `tester` run, with pictures beside the design. No `tester` node before the build, for facts or baselines: facts for the plan come from scouts reading code.
 - Failed gate: send the findings back to the same node as its new contract. SendMessage keeps its context. Second failure: advisor. Third: you take the node.
 - Update the node's status in `GRAPH.md`.
 

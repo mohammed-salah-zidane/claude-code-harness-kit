@@ -132,11 +132,10 @@ Copy these files. If a file of the same name exists, show me the difference and 
 
 | From the kit folder | To | Note |
 |---|---|---|
-| `kit/global-CLAUDE.md` | `~/.claude/CLAUDE.md` | Add its four sections to mine. |
+| `kit/global-CLAUDE.md` | `~/.claude/CLAUDE.md` | Add its sections to mine. |
 | `kit/agents/scout.md`, `builder.md`, `reviewer.md`, `tester.md` | `~/.claude/agents/` | They use the model aliases `sonnet` and `opus`. If my plan lacks one, set the nearest model I have. `scout` and `reviewer` are read-only by instruction, not by tool: they keep Bash for `git diff` and searches. |
 | `kit/skills/graph/SKILL.md` | `~/.claude/skills/graph/SKILL.md` | It sets `disable-model-invocation: true`, so it costs nothing until I start it with `/graph`. |
 | `kit/skills/architecture/` (the whole folder) | `~/.claude/skills/architecture/` | Also started only by me, with `/architecture`. Step 6 uses it. |
-| `kit/commands/review.md` | `~/.claude/commands/review.md` | One command for every code review. Its third step uses an over-engineering skill if I have one, otherwise the built-in `/simplify`. Some versions use `/review` as another name for the built-in `/code-review`. After installing, type `/review`; if the built-in one answers, save this file as `full-review.md` and use that name in the rules. |
 
 ## Step 6. Each project
 
@@ -145,7 +144,7 @@ For every project I work in:
 **Rules in CLAUDE.md.** Where a project has a rule of this kind, replace it. Where it has none, the global file already covers it; add nothing.
 
 - In place of a subagent ban: **Subagents under control.** Work inline by default. One subagent is fine for a check by someone who did not write the code (`reviewer`), a device or browser hand test (`tester`) or a wide read-only search (`scout`). A task split across several subagents runs as `/graph`, started by the owner. A workflow runs only when the owner asks for one in their own words.
-- In place of a review rule: **One review per diff, run as `/review`.** `/code-review` first, then these sides read in full: the project's own list, such as correctness and edge cases, concurrency and lifecycle, data loss, security and privacy, error handling and what the user sees, localization, design system, accessibility, performance, tests. Then one over-engineering pass on the same diff, applying its cuts. Findings by severity with `file:line`, each reported once.
+- In place of a review rule: **One review per diff: `/code-review` at `high`, nothing else.** One pass, read as a senior reviewer would, checks bugs, business logic, the product's key paths, the project's own list (such as concurrency and lifecycle, data loss, security and privacy, error handling and what the user sees, localization, design system, accessibility, performance, tests), maintainability and scale. Findings by severity with `file:line` and a failure scenario, each reported once. A fix made after the review is not reviewed again: its tests and the hand test check it.
 - In place of "don't be lazy": **Deliver every requested part.** Each part of a request is built in full, or named as not done with the reason. Never drop a part because it looks derivable, covered elsewhere, risky or out of scope: explain the concern and ask. Write tests for what you build.
 
 **Sections to add where they fit:**
@@ -229,7 +228,7 @@ In plain sentences, short:
 
 ## How I work with this setup afterwards
 
-- A code review, in any wording, is `/review`, once per diff.
+- A code review, in any wording, is one `/code-review` at `high`, once per diff.
 - A large task with separable parts is a `/graph` run that I start: a run file first, the advisor on the plan, each node with the eight-line contract, a gate after every node, the review once at the end.
 - One helper is fine without a graph: a `reviewer` for a second opinion, a `tester` for a device, a `scout` for a wide search.
 - The advisor is called on the plan, on a second failed attempt, and before saying done. Not on routine steps.
