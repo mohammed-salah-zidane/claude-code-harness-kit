@@ -77,11 +77,22 @@ No fix is code-reviewed again, whatever it touches: the hand test checks the fix
 5. No new tickets. A bug, a red test, dead code or a stale comment met on the way is fixed in this ticket and listed in the pull request. A product question goes to the owner.
 6. Advisor: on the plan, when a fix has failed twice, and before opening the pull request. A lead below the ticket's size adds one call when the build is complete, before the suites.
 7. Comment on the ticket at start, verdict and plan, pull request opened, and stop.
-8. When a stop condition fires, stop and report.
+8. When a stop condition fires (the list follows these rules), stop and report.
 9. Add what a run teaches to the project's `traps.md`, one heading per lesson, in the same session. A class of mistake that a review or a hand test caught, and a check while writing would have caught, gets one line in the project's `self-check.md`. A script a later ticket would use again goes into `scripts/`, because the evidence folder is deleted at clean-up.
 10. Spend few steps. Send independent reads and searches together in one step: every step re-reads the whole conversation.
 11. Never wait for a person while other work remains. Write the question in the log, carry on with every part that does not depend on the answer, and ask once, at the end of the phase: every open question in one message, each with the answer you recommend. This never passes a stop condition, a plan-mode go or a copy approval. Find what needs a person before it blocks an agent: a locked device, a store account, a quota.
 12. Measure the run. At the end run `scripts/ship-metrics.py <TICKET-KEY>` (its first lines say how) and put its first three lines under "Timing" in the log and in the project's `timings.md`.
+
+## Stop conditions
+
+Stop, log the reason, comment on the ticket and tell the user when:
+
+- a phase 1 gate fails, the verdict ends the run, or plan mode has no go;
+- the fix needs a product decision, unapproved copy or a missing design;
+- it would take something from a paying user, change behaviour beyond the ticket, or alter a stored shape outside the plan;
+- phase 6 is still red after two rounds of fixes, or the hand test fails with no clear fix;
+- a command is destructive or touches `<BASE-BRANCH>`, a release branch or another session's files;
+- the scope is unclear.
 
 ## 1. Ticket and gates
 
@@ -156,20 +167,9 @@ Why: the owner reads the pull request and the ticket first, so both tell the tru
 
 ## Sizes and modes
 
-Size s names the exact lines in three files or fewer; m is an ordinary bug across four to ten files; l is sync, concurrency, money or a guessed cause. When two fit, take the bigger: a wrong pull request costs more than a strong model. The size says how hard the ticket is, not who may start: any model continues, and a lead below the size in `<SIZE-MODELS>` adds one advisor call when the build is complete. Prefer the strongest model as lead for size l when it is available: a mistake it would not have made costs a hand-test round to find. Raise the size when phase 3 finds more. The mode is plan with `--plan` or for a stored shape, payments, deleted data, new copy, or refactor or security work; owner when only the owner can act, which is not shipped; otherwise auto. Start each ticket in a fresh session, or clear the conversation between tickets. Long runs belong in the terminal: a session there starts lighter than one in an editor panel, and the difference is carried on every step.
+Size s names the exact lines in three files or fewer; m is an ordinary bug across four to ten files; l is sync, concurrency, money or a guessed cause. When two fit, take the bigger: a wrong pull request costs more than a strong model. The size says how hard the ticket is, not who may start: any model continues, and a lead below the size in `<SIZE-MODELS>` adds one advisor call when the build is complete. Prefer the strongest model as lead for size l when it is available: a mistake it would not have made costs a hand-test round to find. Raise the size when phase 3 finds more. The mode is plan with `--plan` or for a stored shape, payments, deleted data, new copy, or refactor or security work; owner when only the owner can act, which is not shipped; otherwise auto. Start each ticket in a fresh session, or clear the conversation between tickets. Check `/context` before a long batch: what a session starts with is carried on every step, and it differs between the terminal and an editor panel.
 
 In a `next` batch, a ticket that waits for the owner does not hold the batch. When every part that does not depend on the answer is done, everything is committed on the ticket branch and the tree is clean, comment "Paused" with the open questions and take the next ticket. A plan-mode ticket waiting for its go counts the same. At most two tickets may wait this way; a ticket named by its key never moves on by itself.
-
-## Stop conditions
-
-Stop, log the reason, comment on the ticket and tell the user when:
-
-- a phase 1 gate fails, the verdict ends the run, or plan mode has no go;
-- the fix needs a product decision, unapproved copy or a missing design;
-- it would take something from a paying user, change behaviour beyond the ticket, or alter a stored shape outside the plan;
-- phase 6 is still red after two rounds of fixes, or the hand test fails with no clear fix;
-- a command is destructive or touches `<BASE-BRANCH>`, a release branch or another session's files;
-- the scope is unclear.
 
 ## What done means
 
