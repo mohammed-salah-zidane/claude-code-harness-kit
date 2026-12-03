@@ -1,6 +1,6 @@
 ---
 name: builder
-description: Builds one bounded part from a written contract, with its tests, inside a closed list of files, and writes a report file. Use for a separable part in a /graph run. Not for a small edit the lead can make itself.
+description: Builds one bounded part from a written contract, with its tests, inside a closed list of files, and writes a report file. Use for a separable part in a /graph run, or for the second platform of a change that touches two. Not for a small edit the lead can make itself.
 model: opus
 effort: medium
 maxTurns: 150

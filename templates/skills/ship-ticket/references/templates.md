@@ -12,6 +12,7 @@ Fill every field. Write "not run" or "not applicable" with the reason; never lea
 6. Pull request body
 7. "Pull request opened" comment (phase 9)
 8. "Stopped" comment
+9. Hand-test case list (end of phase 5)
 
 ## 1. Ship log
 
@@ -22,12 +23,13 @@ Create it in phase 1. After each phase, tick the line, add one line of evidence 
 
 Ticket: <title>
 Size: <s | m | l>   Mode: <auto | plan | owner>   Model: <model id>
+Started: <YYYY-MM-DD HH:MM>
 Branches: <repository>: <branch>, cut from <base commit>
 
 Next step: <the exact next action, written so a fresh session can start from it>
 
 ## Phases
-- [ ] 1. Ticket and gates: <evidence>
+- [ ] 1. Ticket and gates (<HH:MM when ticked>): <evidence>
 - [ ] 2. Context: <evidence>
 - [ ] 3. Verdict (from reading): <evidence>
 - [ ] 4. Plan and branches: <evidence>
@@ -67,6 +69,9 @@ Failing test: `<test name>` failed with "<message>"
 ## Re-checks
 | Fix | The one check chosen | Result |
 |---|---|---|
+
+## Timing
+<the first three lines of scripts/ship-metrics.py, and one line for any phase that took far longer than on earlier tickets>
 ```
 
 ## 2. Status comments
@@ -216,4 +221,22 @@ Blocker: <what failed, with the command and the decisive output line>
 Tried: <one line per attempt>
 State: branch `<branch>`, <pushed | local only>, <n> commits
 Needs: <a decision between A and B | a fix in X first | access to Y>
+```
+
+## 9. Hand-test case list (end of phase 5)
+
+One block per starting state. A tester gets one block, sized to finish inside its 40-minute budget. Write each step as the label to tap and the text that proves it, in the language the case runs in, so the tester can use `scripts/device.py <target> go "<label>" "<text>"`.
+
+```
+### State <A>: <signed in, paid plan, base language, light> on <device id>
+Reach it once: <the steps or the script: installed build, test account signed in, first-run tips dismissed>
+
+| Case | Covers | Touches (screens, types) | Steps (label to tap → text that proves it) | Expected | Picture |
+|---|---|---|---|---|---|
+| A1 | criterion 2 | Accounts, the account form | "Accounts" → "Add account"; "Add account" → "Cash" | the new account is listed with 0.00 | on failure |
+| A2 | review fix 4 | … | … | … | yes: the layout changed |
+
+Runs alone, after the others: <cases that measure launch or timing, or none>
+Needs two devices: <cases, or none>
+After a fix, run again only the failed cases and the cases whose "Touches" names what the fix changed.
 ```

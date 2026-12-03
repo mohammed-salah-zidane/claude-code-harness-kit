@@ -24,7 +24,7 @@ Newer models do much of what those layers did, and every layer costs tokens. So 
 
 - Claude Code. The kit was built on version 2.1.325. Settings keys change between versions, so the prompt tells Claude to check the documentation before relying on one.
 - macOS or Linux. On Windows Claude uses the equivalent commands; that path has not been tried.
-- Python 3, for the two counting scripts.
+- Python 3, for the two counting scripts and the two scripts of the ship-ticket template.
 - `scripts/start-from-keychain.sh` uses the macOS Keychain. On Linux, use your own secret store or an environment variable set outside the repository.
 
 **Privacy.** `scripts/usage-count.py` and `scripts/session-cost.py` read every transcript under `~/.claude/projects` on your machine and print counts into your Claude Code session. They send nothing anywhere else.
@@ -75,6 +75,10 @@ The cleanup itself, deciding which plugins and skills to remove, is the part the
 | Start-up prompt, headless: 65.8k down to 60.0k tokens, about 9% | Measured with headless cold prompts before and after. |
 | Plugins, skills and permission rules removed (table below) | Counted. |
 | About 7.0 billion cached tokens for one large task | Measured from that task's transcripts, before the rebuild. |
+| One two-platform ticket, 4.4 hours in and not yet finished: the lead made 647 calls at about 177k cached tokens each, 260 of those steps held a single read command, 13 compactions took 37 minutes, and the hand test was the longest phase | Measured from that run's transcript on 3 December 2026, with the ship-ticket template's `ship-metrics.py`. |
+| One release-size task: 11 hand-test runs took 912 minutes of tester time, and 464 minutes went to waiting for the owner's answers | Measured the same way. |
+| Start-up in the same project on the same day: 54.8k tokens from the terminal, about 77k in an editor panel | Measured: `claude -p "/context"`, and the first call of a panel session. |
+| The 3 December flow: waits overlapped, one tester per platform, re-checks without repeats, the device helper, the next-ticket rule | Not measured, and not yet run on a ticket. The helper's tap, wait, screenshot, launch and stop commands ran on an iOS simulator; on Android its screen reading ran on a saved dump and its readiness check on an emulator, nothing else. |
 | Lower cost on long runs from the 300k compact window, short helper replies and `high` effort | Not measured yet. It is expected from where the cost was; the next large task will show it. |
 | The four agents and the three scripts | Installed on that machine. The agents pass `claude plugin validate`, and both counting scripts run there. |
 | `/graph`, `/architecture`, the three skill templates and the setup prompt | Written and validated, not yet run end to end. A fresh Claude session reviewed the setup prompt, and its findings were fixed. |
@@ -85,7 +89,7 @@ The cleanup itself, deciding which plugins and skills to remove, is the part the
 |---|---|
 | `SETUP-PROMPT.md` | The prompt for Claude: measure, propose, clean up, install the kit, fix each project, verify, report. |
 | `kit/` | Files that go into `~/.claude` and work in every project: four agents, the `/graph` and `/architecture` skills, the short global rules (`global-CLAUDE.md`), an output style. |
-| `templates/skills/` | Three procedure skills to adapt to your own project: ship a ticket, ship a design, write release notes. |
+| `templates/skills/` | Three procedure skills to adapt to your own project: ship a ticket, ship a design, write release notes. The ship-ticket one carries a device helper for hand tests and a script that times a run. |
 | `templates/project-CLAUDE.md` | A model for a project's CLAUDE.md. |
 | `RULES.md` | The working rules one product runs on, each with its reason, with the stack and the architecture taken out. |
 | `templates/rules/` | Rule files that load only when matching files are touched: an architecture outline for Claude to fill, and templates for design system, localization and platform parity. |
@@ -103,13 +107,13 @@ The cleanup itself, deciding which plugins and skills to remove, is the part the
 
 **4. Write judgment calls in prose, and put rules that must never bend in hooks or deny rules.** Capitals, "don't be lazy" and "think hard" no longer help: current models follow a plainly worded line, and tend to over-apply an emphasized one. If a rule keeps being missed, the file is too long or the rule belongs in a hook.
 
-**5. Use a subagent for parallel work, to keep the main context small, or for a check by someone who did not write the code.** It will not give a better answer than the main session would. A single helper gets a short contract (goal, files to read, files it may change, exit checks, a reply of at most 15 lines), its own model and turn limit, and its result is checked before anything is built on it. Several helpers on one task run as `/graph`, where each node gets a fuller eight-line contract and the lead checks every result before the next node starts.
+**5. Use a subagent for parallel work, to keep the main context small, or for a check by someone who did not write the code.** It will not give a better answer than the main session would. A single helper gets a short contract (goal, files to read, files it may change, exit checks, a reply of at most 15 lines), its own model and turn limit, and its result is checked before anything is built on it. Several helpers on one task run as `/graph`, where each node gets a fuller eight-line contract and the lead checks every result before the next node starts. Hand tests on two platforms go to two testers at the same time; they never share a device.
 
 **6. Ask the stronger model at the decision points only.** The advisor is worth a call on the plan, when a fix has failed twice, and before saying a long task is done. Each call re-reads the whole conversation.
 
 **7. One review per diff.** One `/code-review` at `high`, in a fresh context, read as a senior reviewer would: bugs, business logic, the product's key paths, the project's architecture and rules, maintainability and scale. Each finding is reported once. A diff that has not changed is not reviewed again, and neither is a fix made after the review: its tests and the hand test check it. An earlier version of this kit wrapped three passes in a `/review` command; the setup it comes from dropped the wrapper on 26 November 2026 and kept the one pass.
 
-**8. A procedure you repeat becomes a skill with phases, gates and a log.** Each phase names the proof it needs. The log is ticked after each phase, so a new session, or the same one after a compaction, continues without repeating work. Lessons from earlier runs live in a reference file with one heading per lesson, and only the matching ones are read. After a compaction a skill keeps only its first 5,000 tokens, so the rules go at the top.
+**8. A procedure you repeat becomes a skill with phases, gates and a log.** Each phase names the proof it needs. The log is ticked after each phase, so a new session, or the same one after a compaction, continues without repeating work. Lessons from earlier runs live in a reference file with one heading per lesson, and only the matching ones are read. After a compaction a skill keeps only its first 5,000 tokens, so the rules go at the top. A skill that outgrows that keeps its flow, rules and stop conditions in the main file and moves each group of phases to a file of its own, read when that phase starts.
 
 **9. Claim only what you ran.** A bug is confirmed from the code: the path a person takes to it, with `file:line`. Its test is written to fail on today's code and runs once, with the rest. A change a person can see is hand tested on a device, with screenshots kept. Anything not run is written "not run", with the reason.
 
@@ -120,6 +124,14 @@ The cleanup itself, deciding which plugins and skills to remove, is the part the
 **12. The architecture is chosen or learned, then written down and checked.** This kit ships no architecture. `/architecture` picks one with you for a new project, from the platform's current guidance and your product's needs. For an existing project it reads the code, writes down the architecture that is already there, and lists where the code leaves it. Either way the result is one contract file, plus checks that print nothing when the code conforms: the build where it can enforce a boundary, audit searches, the review, and a hook for the few patterns worth blocking.
 
 **13. Measure before and after.** Two commands tell you most of it: `claude -p "/context"` for what loads at start-up, and `/usage` for where the tokens went.
+
+**14. Use the waits.** A build, a test suite and a helper each leave the lead idle. The review starts while the suites run, the devices are made ready while the fixes' tests run, and each platform's hand test runs at the same time. Every check still runs once, on the same code.
+
+**15. Never wait for a person while other work remains.** A question is written down, everything that does not depend on it is finished, and the questions go out once, each with a recommended answer. On one release-size task 464 minutes went to waiting for answers. This does not pass an approval the owner keeps: it means the rest is done when the answer comes.
+
+**16. After a fix, run again only what the fix touches.** The failed cases and the cases that exercise the changed code, in one batch per platform, sent back to the tester that already knows the screens. A scenario that passed on code that did not change proves nothing a second time.
+
+**17. Every step re-reads the whole conversation, so send reads together.** On one ticket 260 of the lead's 647 steps held a single read command, each at about 177k cached tokens. Several files and searches in one step cost one step.
 
 ## What the original rebuild changed
 
@@ -140,7 +152,7 @@ Two traps it found on the way:
 
 ## The daily flow
 
-1. **A ticket, not a plan file.** Every task starts as a ticket in the tracker, and a ship-ticket skill takes it from there: check that the ticket is real before changing anything, plan, build all of it, then run the tests once, one review, one hand test, open the pull request, and at most two review-bot rounds. A fix after that gets only the one check that proves it, and anything found on the way is fixed inside the same ticket. The skill keeps a log that survives a compaction, so no separate plan document is needed.
+1. **A ticket, not a plan file.** Every task starts as a ticket in the tracker, and a ship-ticket skill takes it from there: check that the ticket is real before changing anything, plan, build all of it, then run the tests once, one review, one hand test, open the pull request, and at most two review-bot rounds. The review starts while the suites run, and each platform's hand test runs at the same time. A fix after that gets only the one check that proves it, and anything found on the way is fixed inside the same ticket. The skill keeps a log that survives a compaction, so no separate plan document is needed.
 2. **A design** goes through a ship-design skill: read the existing code, take every value from the design source, plan every platform together, build, compare on a device.
 3. **A review**, in any wording, is one `/code-review` at `high` on the whole diff: bugs, business logic, the project's rules, maintainability and scale in one pass.
 4. **A large task with separable parts** is `/graph`. The lead writes a run file and asks the advisor about the plan. Each `builder` agent gets a written contract and a closed list of files it may touch. A `reviewer` that has not seen the code being written checks each part before the next one starts. A `tester` agent runs the app on a simulator or emulator. The review runs once at the end.
