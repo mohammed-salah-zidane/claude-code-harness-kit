@@ -89,7 +89,7 @@ The cleanup itself, deciding which plugins and skills to remove, is the part the
 |---|---|
 | `SETUP-PROMPT.md` | The prompt for Claude: measure, propose, clean up, install the kit, fix each project, verify, report. |
 | `kit/` | Files that go into `~/.claude` and work in every project: four agents, the `/graph` and `/architecture` skills, the short global rules (`global-CLAUDE.md`), an output style. |
-| `templates/skills/` | Three procedure skills to adapt to your own project: ship a ticket, ship a design, write release notes. The ship-ticket one carries a device helper for hand tests and a script that times a run. |
+| `templates/skills/` | Three procedure skills to adapt to your own project: ship a ticket, ship a design, write release notes. The ship-ticket one is installed once and serves every project from a small profile file in each; it carries a device helper for hand tests and a script that times a run. |
 | `templates/project-CLAUDE.md` | A model for a project's CLAUDE.md. |
 | `RULES.md` | The working rules one product runs on, each with its reason, with the stack and the architecture taken out. |
 | `templates/rules/` | Rule files that load only when matching files are touched: an architecture outline for Claude to fill, and templates for design system, localization and platform parity. |

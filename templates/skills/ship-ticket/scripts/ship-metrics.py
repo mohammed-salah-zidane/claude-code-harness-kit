@@ -5,8 +5,8 @@
   ship-metrics.py <session.jsonl> [since]     one transcript; since = UTC time such as 2026-12-02T20:16
 
 Run it from the project's folder. It reads the transcripts Claude Code keeps for that folder and the
-ticket's ship log (<project>/.claude/worktrees/<KEY>.ship-log.md). Other layouts: set SHIP_LOG to the
-log's path, SHIP_TRANSCRIPTS to the transcript folder. It sends nothing anywhere.
+ticket's ship log (<project>/.claude/ship-ticket/runs/<KEY>/log.md, or <project>/.claude/worktrees/<KEY>.ship-log.md).
+Other layouts: set SHIP_LOG to the log's path, SHIP_TRANSCRIPTS to the transcript folder. It sends nothing anywhere.
 
 Prints: wall time, the lead's calls and tokens, compactions, who the run waited for, each agent type's
 runs, and how many steps held one read command (reads that could have gone out together). Run it at the
@@ -168,6 +168,8 @@ def main():
         files, title = [arg], os.path.basename(arg)[:8]
     else:
         log = os.environ.get("SHIP_LOG", os.path.join(ROOT, ".claude", "worktrees", arg + ".ship-log.md"))
+        if not os.path.exists(log) and os.path.exists(os.path.join(ROOT, ".claude", "ship-ticket", "runs", arg, "log.md")):
+            log = os.path.join(ROOT, ".claude", "ship-ticket", "runs", arg, "log.md")
         head = open(log).read(600) if os.path.exists(log) else ""
         started = re.search(r"Started: (\d{4}-\d\d-\d\d \d\d:\d\d)", head)
         if started and not since:

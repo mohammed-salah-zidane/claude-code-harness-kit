@@ -8,7 +8,17 @@ argument-hint: "<TICKET-KEY> | next [--plan] [--go] [--resume]"
 
 One ticket goes in; one proven pull request per repository it changes comes out, each able to stand alone. Everything found on the way is fixed inside this ticket. Running this skill is the go to branch, commit, push and open pull requests for this ticket, never to merge, force-push or touch another session's files.
 
-## Fill these in first
+## Where things live
+
+The skill is installed once, in `~/.claude/skills/ship-ticket/` (this file, `references/templates.md`, `scripts/`), and serves every project. Each project keeps its own folder, `.claude/ship-ticket/`:
+
+- `profile.md`: the values below.
+- `traps.md`, `self-check.md`, `timings.md`: that project's lessons and timings.
+- `runs/<TICKET-KEY>/`: the log, output and screenshots of one ticket (keep `runs/` out of git).
+
+On the first run in a project, create the folder: propose every profile value from the repository (the remote's default branch, the build and test commands in the README or the Makefile, the tracker named in the commit history), ask the owner to confirm them in one message, and copy `references/traps.md` and `references/self-check.md` there as starting points. A project that needs more than the profile can say (its own gates, devices, release rules) writes those in its CLAUDE.md, which outranks this skill.
+
+## The project profile (`.claude/ship-ticket/profile.md`)
 
 - `<TRACKER>`: Jira, Linear or GitHub Issues, with access, assignee and state names.
 - `<TICKET-KEY>`: the key format, such as `ABC-123`.
@@ -16,7 +26,7 @@ One ticket goes in; one proven pull request per repository it changes comes out,
 - `<PLATFORMS>`: the apps that ship together, and their repositories.
 - `<BUILD-COMMAND>`: the debug build per platform.
 - `<TEST-COMMAND>`: module tests, full suite, lint and guard scripts, per platform.
-- `<EVIDENCE-FOLDER>`: an untracked folder per ticket for log, output and screenshots.
+- `<EVIDENCE-FOLDER>`: the untracked folder per ticket for log, output and screenshots; `.claude/ship-ticket/runs/<TICKET-KEY>/` unless the project names another.
 - `<LANGUAGES>`: the languages the product ships in.
 - `<USAGE-DATA>`: where usage is counted (analytics, crashes, support).
 - `<REVIEW-BOT>`: the automated pull-request reviewer, or "none".
@@ -68,10 +78,10 @@ No fix is code-reviewed again, whatever it touches: the hand test checks the fix
 6. Advisor: on the plan, when a fix has failed twice, and before opening the pull request. A lead below the ticket's size adds one call when the build is complete, before the suites.
 7. Comment on the ticket at start, verdict and plan, pull request opened, and stop.
 8. When a stop condition fires, stop and report.
-9. Add what a run teaches to `references/traps.md`, one heading per lesson, in the same session. A class of mistake that a review or a hand test caught, and a check while writing would have caught, gets one line in `references/self-check.md`. A script a later ticket would use again goes into `scripts/`, because the evidence folder is deleted at clean-up.
+9. Add what a run teaches to the project's `traps.md`, one heading per lesson, in the same session. A class of mistake that a review or a hand test caught, and a check while writing would have caught, gets one line in the project's `self-check.md`. A script a later ticket would use again goes into `scripts/`, because the evidence folder is deleted at clean-up.
 10. Spend few steps. Send independent reads and searches together in one step: every step re-reads the whole conversation.
 11. Never wait for a person while other work remains. Write the question in the log, carry on with every part that does not depend on the answer, and ask once, at the end of the phase: every open question in one message, each with the answer you recommend. This never passes a stop condition, a plan-mode go or a copy approval. Find what needs a person before it blocks an agent: a locked device, a store account, a quota.
-12. Measure the run. At the end run `scripts/ship-metrics.py <TICKET-KEY>` (its first lines say how) and put its first three lines under "Timing" in the log and in `references/timings.md`.
+12. Measure the run. At the end run `scripts/ship-metrics.py <TICKET-KEY>` (its first lines say how) and put its first three lines under "Timing" in the log and in the project's `timings.md`.
 
 ## 1. Ticket and gates
 
@@ -81,7 +91,7 @@ Why: a blocked, undecided or taken ticket wastes a run.
 
 ## 2. Context
 
-Do: fetch `<BASE-BRANCH>` and read there `CLAUDE.md` and the matching rules files, the code you will change with its callers and tests, the same behaviour on the other platforms in `<PLATFORMS>`, and the headings of `references/traps.md`, then the notes for this area.
+Do: fetch `<BASE-BRANCH>` and read there `CLAUDE.md` and the matching rules files, the code you will change with its callers and tests, the same behaviour on the other platforms in `<PLATFORMS>`, and the headings of the project's `traps.md`, then the notes for this area.
 Proof: the files read.
 Why: the rules outrank the ticket, and the platform that already behaves correctly is the contract.
 
@@ -116,7 +126,7 @@ Why: the review and the owner hold the diff against the plan, and a rejected tic
 
 ## 5. Implement, all of it
 
-Do: build the whole change on every platform the ticket touches, inside the rules files, before running anything. Write each test with the code it covers: the bug's test first. Run no tests while implementing; build only when you cannot continue without knowing the code compiles. One build costs no time: when one platform's code is complete, compile it in the background while you write the next. A second platform that is more than a small copy can go to one `builder`: build the platform that holds the contract yourself and commit it, hand the other one over with a written contract (your commits to read first, the shared values, a closed file list in the other repository), then read its whole diff, compile it and commit it yourself. Before phase 6, write the hand-test case list (`references/templates.md`) and read `references/self-check.md` against your own diff. Fix what you meet in its own commit (rule 5). Commit small, one concern each, with the key, staging files by name.
+Do: build the whole change on every platform the ticket touches, inside the rules files, before running anything. Write each test with the code it covers: the bug's test first. Run no tests while implementing; build only when you cannot continue without knowing the code compiles. One build costs no time: when one platform's code is complete, compile it in the background while you write the next. A second platform that is more than a small copy can go to one `builder`: build the platform that holds the contract yourself and commit it, hand the other one over with a written contract (your commits to read first, the shared values, a closed file list in the other repository), then read its whole diff, compile it and commit it yourself. Before phase 6, write the hand-test case list (`references/templates.md`) and read the project's `self-check.md` against your own diff. Fix what you meet in its own commit (rule 5). Commit small, one concern each, with the key, staging files by name.
 Proof: the commits.
 Why: test runs after every step are where long tickets lose their days.
 
