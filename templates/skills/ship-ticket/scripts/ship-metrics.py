@@ -122,8 +122,7 @@ def lead(files, since):
                 else:
                     txt = text_of(content)
                     if "continued from a previous conversation" in txt[:200]:
-                        compactions += 1
-                        waits["compaction"] += gap
+                        compactions += 1   # its minutes are not counted: the summary carries an unreliable time stamp
                     elif "task-notification" in txt[:300] or "SYSTEM NOTIFICATION" in txt[:60]:
                         waits["agents and builds"] += gap
                     elif txt.strip() and not txt.lstrip().startswith(NOT_THE_OWNER):
@@ -199,7 +198,7 @@ def main():
     out, cached, written = (sum(v[i] for v in calls.values()) for i in (0, 1, 2))
     print(f"{title}: {first:%d %b %H:%M} to {last:%d %b %H:%M} UTC, {(last - first).total_seconds() / 3600:.1f} h, {len(files)} session(s)")
     print(f"Lead: {len(calls)} calls, {out / 1e6:.2f}M tokens written, {cached / 1e6:.0f}M cached tokens read "
-          f"({cached / max(len(calls), 1) / 1000:.0f}K per call), {compactions} compactions, {single_reads} steps held one read command "
+          f"({cached / max(len(calls), 1) / 1000:.0f}K per call), {compactions} compactions ({100 * compactions / max(len(calls), 1):.1f} per 100 calls), {single_reads} steps held one read command "
           f"({100 * single_reads // max(len(calls), 1)}%)")
     print("Waited for: " + ", ".join(f"{k} {v / 60:.0f} min" for k, v in waits.most_common()))
     for kind, (runs, active, seen) in sorted(agents(files, since, None if arg.endswith('.jsonl') else arg).items()):
