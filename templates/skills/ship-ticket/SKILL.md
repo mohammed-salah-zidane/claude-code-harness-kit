@@ -67,6 +67,7 @@ No fix is code-reviewed again, whatever it touches: the hand test checks the fix
 - The re-check run holds the failed cases and the cases whose "Touches" column names something the fix changed. Nothing else.
 - Send it to the same tester (`SendMessage`) while it is fresh; a new tester gets the earlier result table.
 - A second re-check round on a platform gets a line in the log saying what the first missed.
+- The review bot's fixes that a person can see are checked on the device once, together, after its last round; a round-1 fix does not get a build, an install and a tester run of its own.
 
 ## Rules
 
@@ -80,7 +81,7 @@ No fix is code-reviewed again, whatever it touches: the hand test checks the fix
 8. When a stop condition fires (the list follows these rules), stop and report.
 9. Add what a run teaches to the project's `traps.md`, one heading per lesson, in the same session. A class of mistake that a review or a hand test caught, and a check while writing would have caught, gets one line in the project's `self-check.md`. A script a later ticket would use again goes into `scripts/`, because the evidence folder is deleted at clean-up.
 10. Spend few steps. Send independent reads and searches together in one step: every step re-reads the whole conversation.
-11. Never wait for a person while other work remains. Write the question in the log, carry on with every part that does not depend on the answer, and ask once, at the end of the phase: every open question in one message, each with the answer you recommend. This never passes a stop condition, a plan-mode go or a copy approval. Find what needs a person before it blocks an agent: a locked device, a store account, a quota.
+11. Never wait for a person while other work remains. Write the question in the log, carry on with every part that does not depend on the answer, and ask once, at the end of the phase: every open question in one message, each with the answer you recommend. This never passes a stop condition, a plan-mode go or a copy approval. Find what needs a person before it blocks an agent: a locked device, a store account, a quota. A question whose answer changes what a person sees is asked at the plan, with your recommended answer built; answers that arrive after the pull request are built together, in one follow-up round with one device re-check.
 12. Measure the run. At the end run `scripts/ship-metrics.py <TICKET-KEY>` (its first lines say how) and put its first three lines under "Timing" in the log and in the project's `timings.md`.
 
 ## Stop conditions
@@ -96,7 +97,7 @@ Stop, log the reason, comment on the ticket and tell the user when:
 
 ## 1. Ticket and gates
 
-Do: take the given key, or with `next` the first open ticket in board order that fits your size. Read it with its labels, links and comments; comments win. Stop on a decision-needed label, an open blocker, someone else's work, or an epic. Size it, set its mode, create the log, move it to In Progress, assign it and post "Work started".
+Do: take the given key, or with `next` the first open ticket in the board's own order. Read it with its labels, links and comments; comments win. Stop on a decision-needed label, an open blocker, someone else's work, or an epic. Size it, set its mode, create the log, move it to In Progress, assign it and post "Work started".
 Proof: key, size and mode.
 Why: a blocked, undecided or taken ticket wastes a run.
 
@@ -155,7 +156,7 @@ Why: one fresh-context review finds what the author missed; a second one on the 
 
 ## 8. Hand test, once
 
-Do: the case list was written in phase 5; add the cases of the review's fixes. It holds each acceptance criterion, the broken state, the fix and the recovery, and the real save path, grouped by the state they start from, with the label to tap and the text that proves each step. Get the devices ready yourself before any tester starts: a `<BUILD-COMMAND>` build installed per platform touched, the app launched once, and `scripts/device.py <target> ready` printing ok. Anything only a person can do (a locked device, an account) is asked now, in one message. Then give the cases to `tester` agents, one per platform, started in the same step, each with its own devices, evidence folder and brief, a 40-minute budget, and `scripts/device.py` as the way to drive the device. No build runs while they test; a case that measures launch or timing runs alone, after the others; a case that needs two devices goes to one tester after the others have finished. Use the simulators and emulators that exist; create one only when none can run a scenario, and record it in the log so the clean-up removes it. Each scenario runs once. The base language and another from `<LANGUAGES>` (right-to-left if any), light and dark, on the screens whose layout changed; a logic scenario runs once. Build hard states (seed data, edit storage, a debug-only switch, airplane mode) rather than skip them; ask the owner for what only the owner holds. A failed scenario is fixed, then run again by "Re-checks without repeats".
+Do: the case list was written in phase 5; add the cases of the review's fixes. It holds each acceptance criterion, the broken state, the fix and the recovery, and the real save path, grouped by the state they start from, with the label to tap and the text that proves each step. Get the devices ready yourself before any tester starts: a `<BUILD-COMMAND>` build installed per platform touched, the app launched once, and `scripts/device.py <target> ready` printing ok. Check the case list against the app before any tester starts: the first label of every case is on a screen, or in the view code for a screen further in. Anything only a person can do (a locked device, an account) is asked now, in one message. Then give the cases to `tester` agents, one per platform, started in the same step, each with its own devices, evidence folder and brief, a 40-minute budget, and `scripts/device.py` as the way to drive the device. No build runs while they test; a case that measures launch or timing runs alone, after the others; a case that needs two devices goes to one tester after the others have finished. Use the simulators and emulators that exist; create one only when none can run a scenario, and record it in the log so the clean-up removes it. Each scenario runs once. The base language and another from `<LANGUAGES>` (right-to-left if any), light and dark, on the screens whose layout changed; a logic scenario runs once. Build hard states (seed data, edit storage, a debug-only switch, airplane mode) rather than skip them; ask the owner for what only the owner holds. A failed scenario is fixed, then run again by "Re-checks without repeats".
 Proof: a result and screenshots per scenario in `<EVIDENCE-FOLDER>`.
 Why: unit tests prove the unit; only the real flow shows what a person gets.
 
@@ -175,6 +176,6 @@ In a `next` batch, a ticket that waits for the owner does not hold the batch. Wh
 
 Ready to open: phases 1 to 8 passed in order on the pushed code, with evidence; each acceptance criterion has a test and a scenario, or the owner's written decision; the platforms agree, or the body says why one needs nothing; the diff holds this ticket's change and the fixes found on the way, nothing else; new strings exist in all `<LANGUAGES>`; the body claims nothing unseen.
 
-Done: the bot rounds are finished, the owner said to merge, the merged tree passed the full suite once, the merge is pinned to the tested commit, and the owner closed the ticket.
+Done: the bot rounds are finished, the owner said to merge, the merged tree passed the full suite once, the merge is pinned to the tested commit, and the merge closed the ticket: the owner's word to merge is the word to close.
 
-Clean-up, right after the merge and not before (the review and the bot fixes use these), once any script worth keeping has moved from the evidence folder into `scripts/`: remove the ticket's worktrees and their build folders, the merged branch, the devices the log says it created (never a shared one), and its evidence folder with its screenshots, recordings and builds. Keep the log. A run ends In Review or Done, never in between.
+Clean-up, right after the merge and not before (the review and the bot fixes use these), once any script worth keeping has moved from the evidence folder into `scripts/`: remove the ticket's worktrees and their build folders, the merged branch (local and remote), the devices the log says it created (never a shared one), and its evidence folder with its screenshots, recordings and builds. Keep the log. A run ends In Review or Done, never in between.

@@ -7,7 +7,7 @@
 
   ready                         is the device booted, awake and unlocked; exit 3 = it needs a person
   tree [regex]                  the screen as text: kind | label | value | centre (passwords and emails masked)
-  tap <label | @x,y>            tap the element with that text, or a point
+  tap <label | @x,y>            tap the element with that text, or a point; prints the new screen once it stops changing
   wait <regex> [seconds]        until the screen shows it (default 10 s); on a timeout prints the screen, exit 1
   gone <regex> [seconds]        until the screen no longer shows it
   go <label | @x,y> <regex> [seconds]
@@ -28,6 +28,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
+TAPPABLE = re.compile(r"Button|Cell|Link|Tab|Switch|Toggle|TextField|SearchField|MenuItem|Slider|Stepper|Picker", re.I)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 TAP_SETTLE = float(os.environ.get("DEVICE_TAP_SETTLE", "0.4"))
 POLL = 0.5
@@ -145,10 +146,12 @@ def find(els, label):
     want = label.strip().lower()
     placed = [e for e in els if e["x"] or e["y"]]
     exact = [e for e in placed if e["label"].strip().lower() == want or e["value"].strip().lower() == want]
-    if exact:
-        return exact[0], len(exact)
-    part = [e for e in placed if want in e["label"].lower() or want in e["value"].lower()]
-    return (part[0], len(part)) if part else (None, 0)
+    part = exact or [e for e in placed if want in e["label"].lower() or want in e["value"].lower()]
+    if not part:
+        return None, 0
+    # Several elements often carry one label (a window, a heading, the button itself): take the one made to be tapped.
+    tappable = [e for e in part if "C" in e["flags"] or TAPPABLE.search(e["kind"])]
+    return (tappable or part)[0], len(part)
 
 
 # ── acting ──────────────────────────────────────────────────────────────────────────────────────
@@ -180,7 +183,7 @@ def tap(target, what):
         show(els)
         sys.exit(1)
     if count > 1:
-        print(f"note: {count} elements match {what!r}; tapped the first, at @{e['x']},{e['y']}")
+        print(f"note: {count} elements match {what!r}; tapped the one made to be tapped, at @{e['x']},{e['y']}")
     tap_point(target, e["x"], e["y"])
     return e
 
@@ -207,6 +210,22 @@ def swap_note():
     if used and float(used.group(1)) > 20000:
         print(f"warn the Mac holds {float(used.group(1)) / 1024:.0f} GB in swap: devices and builds run slow. "
               "Keep at most two simulators and one emulator booted.")
+
+
+def settled(target, seconds=3.0):
+    """The screen once it has stopped changing: two equal reads in a row, or the last read after `seconds`."""
+    deadline = time.time() + seconds
+    last, els = None, []
+    while True:
+        try:
+            els = elements(target)
+        except RuntimeError:
+            els = []
+        sig = signature(els)
+        if sig == last or time.time() >= deadline:
+            return els
+        last = sig
+        time.sleep(0.4)
 
 
 def ready(target):
@@ -260,6 +279,8 @@ def main():
         elif cmd == "tap" and args:
             e = tap(target, args[0])
             print("tapped " + (line(e) if e else args[0]))
+            if not os.environ.get("DEVICE_TREE_FILE"):
+                show(settled(target))   # the new screen, so no separate `tree` step is needed
         elif cmd in ("wait", "gone") and args:
             seconds = float(args[1]) if len(args) > 1 else 10
             ok, els, hit = wait(target, args[0], seconds, want_shown=(cmd == "wait"))

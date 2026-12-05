@@ -78,7 +78,11 @@ The cleanup itself, deciding which plugins and skills to remove, is the part the
 | One two-platform ticket, 4.4 hours in and not yet finished: the lead made 647 calls at about 177k cached tokens each, 260 of those steps held a single read command, 13 compactions took 37 minutes, and the hand test was the longest phase | Measured from that run's transcript on 3 December 2026, with the ship-ticket template's `ship-metrics.py`. |
 | One release-size task: 11 hand-test runs took 912 minutes of tester time, and 464 minutes went to waiting for the owner's answers | Measured the same way. |
 | First call of a session, same project and day: 54.0k tokens for a headless `claude -p` run, 76.7k for an editor-panel session | One comparison, read from the two transcripts. The model differed as well, so the cause is not isolated. |
-| The 3 December flow: waits overlapped, one tester per platform, re-checks without repeats, the device helper, the next-ticket rule | Not measured, and not yet run on a ticket. The helper's tap, wait, screenshot, launch and stop commands ran on an iOS simulator; on Android its screen reading ran on a saved dump and its readiness check on an emulator, nothing else. |
+| The 3 December flow on the next seven tickets: steps holding a single read fell from 52% and 37% of the lead's calls on the two earlier tasks to between 20% and 36%, and compaction took 2 to 20 minutes a ticket against 53 and 72 | Measured on 5 December with `ship-metrics.py`. Several tickets shared sessions and hours, so the lead's figures overlap. |
+| Same seven tickets: context per call rose from about 190k to about 230k cached tokens | Measured. The cause is a setting, not the flow: from that day compaction fired near 366k instead of 265k. |
+| Same seven tickets: a hand test still took 2 to 11 tester runs (26 to 218 minutes), and waiting for the owner took 189 to 1,037 minutes a ticket, most of the wall time | Measured. Recorded causes: case lists written against controls the build did not have, answers that arrived after the pull request, review-bot fixes sent to the devices after each round. The template now carries a rule for each. |
+| The device helper in 48 tester runs on both platforms: 3,100 shell steps, of which 535 still tapped with raw tools and 660 still held a fixed sleep; a plain tap was used twice as often as tap-and-wait, each followed by its own screen read | Measured. A plain tap now prints the new screen itself. |
+| Wall-clock saving of the new flow | Not measured: there is no like-for-like pair of tickets. |
 | Lower cost on long runs from the 300k compact window, short helper replies and `high` effort | Not measured yet. It is expected from where the cost was; the next large task will show it. |
 | The four agents and the three scripts | Installed on that machine. The agents pass `claude plugin validate`, and both counting scripts run there. |
 | `/graph`, `/architecture`, the three skill templates and the setup prompt | Written and validated, not yet run end to end. A fresh Claude session reviewed the setup prompt, and its findings were fixed. |
@@ -131,7 +135,7 @@ The cleanup itself, deciding which plugins and skills to remove, is the part the
 
 **16. After a fix, run again only what the fix touches.** The failed cases and the cases that exercise the changed code, in one batch per platform, sent back to the tester that already knows the screens. A scenario that passed on code that did not change proves nothing a second time.
 
-**17. Every step re-reads the whole conversation, so send reads together.** On one ticket 260 of the lead's 647 steps held a single read command, each at about 177k cached tokens. Several files and searches in one step cost one step.
+**17. Every step re-reads the whole conversation, so send reads together.** On one ticket 260 of the lead's 647 steps held a single read command, each at about 177k cached tokens. Several files and searches in one step cost one step. With the rule in place the share fell from about half to about a quarter on the next seven tickets.
 
 ## What the original rebuild changed
 

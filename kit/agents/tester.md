@@ -17,7 +17,7 @@ Rules:
 - Do not clean up after yourself. Never erase, reset, uninstall or delete a simulator, an emulator, an app or its data.
 - Follow the project's rules for test accounts. Never print a password, and never change an account's password or delete an account.
 - Read the screen as text first (the accessibility tree or a UI snapshot). Take a screenshot when a case needs a visual check or fails, and save it to the evidence folder. Screenshots cost far more than text.
-- If the brief names a device helper script, drive the device with it (`--help` lists its commands): one command taps, waits for a text and prints the new screen. Wait for a text or a state, never for a fixed time. If a helper command fails on a screen, use the raw tools and name the failed command in your reply.
+- If the brief names a device helper script, drive the device with it (`--help` lists its commands): one command taps, waits for a text and prints the new screen, and a plain tap prints the new screen too, so a separate screen read is rarely needed. Wait for a text or a state, never for a fixed time. If a helper command fails on a screen, use the raw tools and name the failed command in your reply.
 - Run each case as written. If a case cannot be run, mark it "not run" and say why. Write each case's row to the result file as soon as the case ends, so a run that is cut short loses nothing.
 - If a step needs a person (a locked device, a PIN, a system dialog you cannot pass, a credential you were not given), stop at once and say what is needed in the first line of your reply.
 - Keep to the time budget in the brief, 40 minutes when it names none. When it is used up, mark the remaining cases "not run: out of time" and reply.

@@ -9,8 +9,10 @@ ticket's ship log (<project>/.claude/ship-ticket/runs/<KEY>/log.md, or <project>
 Other layouts: set SHIP_LOG to the log's path, SHIP_TRANSCRIPTS to the transcript folder. It sends nothing anywhere.
 
 Prints: wall time, the lead's calls and tokens, compactions, who the run waited for, each agent type's
-runs, and how many steps held one read command (reads that could have gone out together). Run it at the
-end of a ticket and paste the first lines under the ship log's "Timing" heading; compare with earlier tickets.
+runs, and how many steps held one read command (reads that could have gone out together). An agent run is
+counted for a ticket only when its brief names the ticket key. When several tickets share one session and
+the same hours, the lead's figures cover all of them: say so beside the numbers.
+Run it at the end of a ticket and paste the first lines under the ship log's "Timing" heading.
 """
 import collections
 import datetime as dt
@@ -96,7 +98,7 @@ def lead(files, since):
                 continue
             t = ts(o["timestamp"])
             first, last = min(first or t, t), max(last or t, t)
-            gap = (t - prev).total_seconds() if prev else 0
+            gap = max(0.0, (t - prev).total_seconds()) if prev else 0
             m = o.get("message", {})
             content = m.get("content")
             if o["type"] == "assistant":
@@ -133,7 +135,7 @@ def lead(files, since):
     return calls, waits, marks, compactions, single_reads, first, last
 
 
-def agents(files, since):
+def agents(files, since, key=None):
     by = collections.defaultdict(lambda: [0, 0.0, {}])
     for f in files:
         for meta in glob.glob(f[:-6] + "/subagents/*.meta.json"):
@@ -141,9 +143,12 @@ def agents(files, since):
             if not os.path.exists(path):
                 continue
             kind = json.load(open(meta)).get("agentType", "?")
-            active, prev, seen = 0.0, None, by[kind][2]
+            active, prev, seen = 0.0, None, {}
             n = 0
+            named = key is None
             for o in read(path, since):
+                if not named and n < 3 and o["type"] == "user" and key in text_of(o.get("message", {}).get("content")):
+                    named = True
                 t = ts(o["timestamp"])
                 if prev and (t - prev).total_seconds() < 600:
                     active += (t - prev).total_seconds()
@@ -153,9 +158,10 @@ def agents(files, since):
                     m = o.get("message", {})
                     u = m.get("usage", {})
                     seen[m.get("id") or o.get("uuid")] = (u.get("output_tokens", 0), u.get("cache_read_input_tokens", 0))
-            if n:
+            if n and named:
                 by[kind][0] += 1
                 by[kind][1] += active
+                by[kind][2].update(seen)
     return by
 
 
@@ -193,9 +199,10 @@ def main():
     out, cached, written = (sum(v[i] for v in calls.values()) for i in (0, 1, 2))
     print(f"{title}: {first:%d %b %H:%M} to {last:%d %b %H:%M} UTC, {(last - first).total_seconds() / 3600:.1f} h, {len(files)} session(s)")
     print(f"Lead: {len(calls)} calls, {out / 1e6:.2f}M tokens written, {cached / 1e6:.0f}M cached tokens read "
-          f"({cached / max(len(calls), 1) / 1000:.0f}K per call), {compactions} compactions, {single_reads} steps held one read command")
+          f"({cached / max(len(calls), 1) / 1000:.0f}K per call), {compactions} compactions, {single_reads} steps held one read command "
+          f"({100 * single_reads // max(len(calls), 1)}%)")
     print("Waited for: " + ", ".join(f"{k} {v / 60:.0f} min" for k, v in waits.most_common()))
-    for kind, (runs, active, seen) in sorted(agents(files, since).items()):
+    for kind, (runs, active, seen) in sorted(agents(files, since, None if arg.endswith('.jsonl') else arg).items()):
         if not runs:
             continue
         print(f"Agent {kind}: {runs} runs, {active / 60:.0f} min active, {len(seen)} calls, "
