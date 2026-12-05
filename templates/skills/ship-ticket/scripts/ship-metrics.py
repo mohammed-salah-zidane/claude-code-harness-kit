@@ -90,6 +90,7 @@ def lead(files, since):
     calls, waits, marks = {}, collections.Counter(), []
     per_message = collections.defaultdict(list)
     compactions = 0
+    context, at_compaction = 0, []
     first = last = prev = None
     for f in files:
         prev = None
@@ -103,6 +104,7 @@ def lead(files, since):
             content = m.get("content")
             if o["type"] == "assistant":
                 u = m.get("usage", {})
+                context = (u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0) + u.get("cache_creation_input_tokens", 0)) or context
                 calls[m.get("id") or o.get("uuid")] = (u.get("output_tokens", 0), u.get("cache_read_input_tokens", 0),
                                                        u.get("cache_creation_input_tokens", 0), u.get("input_tokens", 0))
                 waits["model"] += gap if gap < 900 else 0
@@ -123,6 +125,7 @@ def lead(files, since):
                     txt = text_of(content)
                     if "continued from a previous conversation" in txt[:200]:
                         compactions += 1   # its minutes are not counted: the summary carries an unreliable time stamp
+                        at_compaction.append(context)
                     elif "task-notification" in txt[:300] or "SYSTEM NOTIFICATION" in txt[:60]:
                         waits["agents and builds"] += gap
                     elif txt.strip() and not txt.lstrip().startswith(NOT_THE_OWNER):
@@ -131,7 +134,8 @@ def lead(files, since):
     single_reads = sum(1 for uses in per_message.values() if len(uses) == 1 and (
         uses[0]["name"] == "Read" or
         (uses[0]["name"] == "Bash" and READ_ONE.match(uses[0].get("input", {}).get("command", "")))))
-    return calls, waits, marks, compactions, single_reads, first, last
+    near = sorted(at_compaction)[len(at_compaction) * 3 // 4] // 1000 if at_compaction else 0   # the usual size at a full-window compaction
+    return calls, waits, marks, compactions, single_reads, first, last, near
 
 
 def agents(files, since, key=None):
@@ -191,14 +195,14 @@ def main():
     if not files:
         print("no transcript found for " + arg)
         sys.exit(1)
-    calls, waits, marks, compactions, single_reads, first, last = lead(files, since)
+    calls, waits, marks, compactions, single_reads, first, last, near = lead(files, since)
     if not calls:
         print("no lead activity found" + (" since " + since if since else ""))
         sys.exit(1)
     out, cached, written = (sum(v[i] for v in calls.values()) for i in (0, 1, 2))
     print(f"{title}: {first:%d %b %H:%M} to {last:%d %b %H:%M} UTC, {(last - first).total_seconds() / 3600:.1f} h, {len(files)} session(s)")
     print(f"Lead: {len(calls)} calls, {out / 1e6:.2f}M tokens written, {cached / 1e6:.0f}M cached tokens read "
-          f"({cached / max(len(calls), 1) / 1000:.0f}K per call), {compactions} compactions ({100 * compactions / max(len(calls), 1):.1f} per 100 calls), {single_reads} steps held one read command "
+          f"({cached / max(len(calls), 1) / 1000:.0f}K per call), {compactions} compactions ({100 * compactions / max(len(calls), 1):.1f} per 100 calls{', near ' + str(near) + 'K' if near else ''}), {single_reads} steps held one read command "
           f"({100 * single_reads // max(len(calls), 1)}%)")
     print("Waited for: " + ", ".join(f"{k} {v / 60:.0f} min" for k, v in waits.most_common()))
     for kind, (runs, active, seen) in sorted(agents(files, since, None if arg.endswith('.jsonl') else arg).items()):

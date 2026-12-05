@@ -8,7 +8,7 @@ Merge these into your own files. Do not replace a file with them.
 |---|---|---|
 | `model`, `advisorModel` | Your choice | A strong main model with a stronger one as advisor costs less than the strongest model on every turn. The advisor must rank at or above the main model. |
 | `effortLevel` | `high` | `xhigh` on every model was one of the measured costs. The models' own default is `medium`. A level saved per model under `modelSettings` wins over this key, so set those too. |
-| `autoCompactWindow` | `300000` | Without it a 1M-context model compacts near 967k, and every turn of a long session re-reads up to that much. The minimum is 100000. |
+| `autoCompactWindow` | `300000` | Without it a 1M-context model compacts near 967k, and every turn of a long session re-reads up to that much. The minimum is 100000. A per-model value under `modelSettings` (what `/autocompact` saves, or `"auto"`) wins over this one for that model: check `modelSettings` too, and confirm with `/context`, which shows the window in use. |
 | `workflowSizeGuideline` | `small` | A workflow aims for fewer than 5 agents unless you ask for more. |
 | `skillListingBudgetFraction` | `0.005` | Halves the skill listing. Set it only if you still have many skills; the least-used lose their descriptions first. |
 | `outputStyle` | `Concise` | Optional. The style file is in `kit/output-styles/`. |
