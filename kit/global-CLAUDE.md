@@ -15,5 +15,8 @@ Work inline by default. One subagent is fine where it pays: a check by someone w
 ## Speed and tokens
 Send independent reads and searches together in one step: every step re-reads the whole conversation. Use the waits: while a build, a suite or an agent runs, do the next thing that does not depend on it. Never wait for a person while other work remains: carry on with what does not depend on the answer, then ask once, with every open question in one message and the answer you recommend for each. That never passes a stop rule or an approval the owner keeps for themselves.
 
+## Artifacts
+Every page or design artifact I publish keeps its full source on disk, so it can be published again from another account: every published file, the layout file, a map of uploaded fonts and images to the files they came from, the artifact's address and type, and a README with the republish steps. Inside a repository it lives in the work's spec or docs folder; outside one, in `~/Documents/artifacts/<title-slug>/`. That folder is the working copy: edit it, publish from it, and keep it in step with every republish. No secrets in it.
+
 ## Advisor
 Call it before committing to a plan for multi-step work, when a fix has failed twice, and before saying a long task is done. Not for routine steps: each call re-reads the whole conversation.

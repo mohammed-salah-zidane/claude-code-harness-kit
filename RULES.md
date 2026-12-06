@@ -25,6 +25,11 @@ There is no architecture here on purpose. `/architecture` (in `kit/skills/archit
 | In a long session, keep a handoff file current: what is done, what is next, what is decided. | It is what a new session, or this one after a compaction, continues from. |
 | No commits during work unless asked. A commit holds only this session's files, never another session's. No destructive git. | Uncommitted work is often the only copy, and several sessions may share one tree. |
 | Work inline by default. Subagents only under a contract, with the result checked before building on it. | A helper costs tokens and starts with no context. |
+| Suggest only what measured data supports. A proposed change comes with its baseline number, how it will be compared (a split or a holdout) and the result that would count as failure, all stated before it ships. When the data shows nothing, recommend leaving things as they are. | Several changes shipped together with no holdout cannot be judged, and a suggestion reversed a month later costs a release and the owner's trust. |
+| An earlier suggestion that turns out wrong is said to be wrong once, with the numbers, and is not replaced by another guess. | A flip without numbers is a second guess, not a correction. |
+| A proposal that touches a screen comes with a ready design of that screen in the product's own style, not only a written report. | A report cannot be judged the way a screen can. |
+| Keep the backlog lean: merge tickets about the same thing, and batch very small fixes into one ticket with a rule for what may join it and when an item leaves it. Never drop valid scope in a merge. | Each ticket costs one full run of build, tests, review and hand test. |
+| When the owner stops a test run, stop only your own process, commit only your own files, and say which tests did not run. | Other sessions may be running their own suites on the same machine. |
 
 ## Code
 
@@ -55,6 +60,11 @@ There is no architecture here on purpose. `/architecture` (in `kit/skills/archit
 | A design exploration is one concept, built from the product's own behaviour, playable, with real layout and assets, and checked before it is shown. | A board full of text cannot be judged. |
 | No hardcoded user-visible string. Every new string exists in every supported language before the work counts as done. | A missing language is found by a user, not by a test. |
 | Copy is transcreated, not translated: written fresh for each language's reader, in the register chosen for that language. | Word-for-word copy reads as foreign. |
+| New copy takes the shape of its sibling strings. Read the strings of the same family first, name their pattern in one line, then offer two or three options in it and recommend one. No word the title already says; no date or time word unless it is always true. | Options written from scratch get rejected round after round. |
+| A preview or mockup takes every colour, radius and font from the code's token files, every existing sentence from the string files, and every component's look from its source file. Every option sits inside the screen it belongs to. Check the token file, not a rules document about it. | A rules document can be out of date; the token file is what ships. |
+| A design must not look generated: start from the product's tokens and its real data, give each screen one clear number drawn from that data, and avoid gradient hero cards, glow, glass, emoji icons and stacks of identical cards. | A generic look loses to every competitor that has a voice. |
+| Never redraw a logo or a brand mark. Use the file. | A redrawn mark is a different mark. |
+| Every published page or design artifact keeps its full source on disk (each published file, the layout, a map of uploaded images and fonts to their files, the artifact's address and a README with the republish steps), so it can be published again from another account. | A page that lives only on a service is lost with the account. |
 | Copy should not read as machine-written, and it claims only what the user's own data supports. | People stop reading text that sounds generated, and stop trusting text that guesses. |
 | Release notes say only what a person would notice, or the business depends on. | Nobody wants the plumbing. |
 
@@ -72,7 +82,8 @@ There is no architecture here on purpose. `/architecture` (in `kit/skills/archit
 | Rule | Why |
 |---|---|
 | No secret in a project file. Keys live in the system keychain or in an environment variable set outside the repository. | A file gets read, printed, copied and committed. |
-| Test credentials live in one ignored file and are loaded inside the command that uses them. They are never printed, and never copied into code, tests, notes or a service other than the product's own sign-in. | A password that appears once in a log is no longer a secret. |
+| Test credentials live in the system keychain, and a small loader script puts them in the environment of the one command that uses them, chained with `&&` so a missing value stops it. A password is typed only after a fresh screen read shows the password field focused. They are never printed, and never copied into code, tests, notes or a service other than the product's own sign-in. | A password that appears once in a log is no longer a secret, and a password typed into a plain field is printed by the next screen read. |
+| Reuse the simulators and emulators that exist. Create one only when none can run a scenario, record it, and remove only that one at clean-up. Never erase a shared one. | Shared devices hold other sessions' sign-ins and data. |
 | Never change a test account's password or delete it. Create a throwaway account for a destructive test. | The next test run depends on that account. |
 | A development build talks to a development backend. It fails on purpose when that backend is not configured. | The alternative is test data in production. |
 | Never clean up a device, an emulator or its data after a test unless asked. | The state left behind is often the evidence. |
@@ -88,3 +99,18 @@ There is no architecture here on purpose. `/architecture` (in `kit/skills/archit
 | A correction or a decision with a story behind it | A memory note with "why" and "how to apply" | The reason is what lets the next session judge an edge case. |
 
 A rule that keeps being missed is in the wrong place. Either the file it sits in has grown too long, or it belongs one row further down this table.
+
+## Memory that stays useful
+
+Claude Code's auto memory keeps one note per fact and an index, `MEMORY.md`, that loads in every session of the project. The setup this comes from kept 536 notes for one product, written since July 2026; the index was 22.9 KB on 7 December 2026, and an archive index of 130.6 KB held the rest, read only by search. These practices kept it usable:
+
+| Practice | Why |
+|---|---|
+| One fact per note, with its type (user, feedback, project, reference), the date in the file name, and for a correction or a decision a **Why** and a **How to apply** line, quoting the owner's words where they decided something. | The reason is what lets a later session judge an edge case the note did not foresee. |
+| A correction also records what was wrong before ("before this, I had said …"). | Otherwise the next session repeats the same mistake with the same confidence. |
+| The index holds one short line per note, grouped: rules in force, shipped work to read before touching an area, references. Keep each line under about 150 characters; the detail lives in the note. | The index is paid for on every turn; the notes only when read. |
+| When a group ages (tickets merged and released, references unused), move its lines to an archive index and leave one pointer line that names the section to search. | The archive keeps the history findable without loading it. |
+| A rule repeated in several notes moves into CLAUDE.md as one line, and its notes move to the archive with a pointer saying so. | Two copies of a rule drift apart. |
+| Never save what the code or the git history already records, a secret, or text a tool returned. Convert relative dates to absolute ones. | A stale or leaked note is worse than none. |
+| Before acting on a remembered file, flag or setting, check it still exists. | Notes describe the day they were written. |
+| Check the cost after each clean-up: `/context` lists the memory files, and `scripts/memory-check.py` reports the index size, overlong lines, notes the index does not list and links that point nowhere. | A memory folder grows by a few notes a day; without a check, the index doubles before anyone notices. |

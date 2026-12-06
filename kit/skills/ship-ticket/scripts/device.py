@@ -7,7 +7,7 @@
 
   ready                         is the device booted, awake and unlocked; exit 3 = it needs a person
   tree [regex]                  the screen as text: kind | label | value | centre (passwords and emails masked)
-  tap <label | @x,y>            tap the element with that text, or a point; prints the new screen once it stops changing
+  tap <label | id | @x,y>       tap the element with that text or accessibility id, or a point; prints the new screen once it stops changing
   wait <regex> [seconds]        until the screen shows it (default 10 s); on a timeout prints the screen, exit 1
   gone <regex> [seconds]        until the screen no longer shows it
   go <label | @x,y> <regex> [seconds]
@@ -20,6 +20,7 @@ A label matches an element whose text equals it (case ignored); when none does, 
 Exit codes: 0 done, 1 not found or timed out, 2 wrong use, 3 the device needs a person.
 DEVICE_TREE_FILE=<saved dump> reads the screen from a file instead of the device (for the self-test).
 """
+import shlex
 import json
 import os
 import re
@@ -137,16 +138,26 @@ def signature(els):
     return tuple((e["kind"], e["label"], e["value"], e["x"], e["y"]) for e in els)
 
 
+# Amounts carry a true minus sign, narrow spaces and direction marks the person never types: match without them.
+_FOLD = str.maketrans({"\u2212": "-", "\u00a0": " ", "\u202f": " ", "\u2009": " ",
+                       "\u200e": None, "\u200f": None, "\u2066": None, "\u2067": None, "\u2068": None, "\u2069": None})
+
+
+def fold(text):
+    return text.translate(_FOLD)
+
+
 def shown(els, pattern):
-    rx = re.compile(pattern, re.I)
-    return [e for e in els if rx.search(e["label"]) or rx.search(e["value"])]
+    rx = re.compile(fold(pattern), re.I)
+    return [e for e in els if rx.search(fold(e["label"])) or rx.search(fold(e["value"]))]
 
 
 def find(els, label):
-    want = label.strip().lower()
+    want = fold(label).strip().lower()
     placed = [e for e in els if e["x"] or e["y"]]
-    exact = [e for e in placed if e["label"].strip().lower() == want or e["value"].strip().lower() == want]
-    part = exact or [e for e in placed if want in e["label"].lower() or want in e["value"].lower()]
+    by_id = [e for e in placed if e["id"] and e["id"].strip().lower() == want]
+    exact = by_id or [e for e in placed if fold(e["label"]).strip().lower() == want or fold(e["value"]).strip().lower() == want]
+    part = exact or [e for e in placed if want in fold(e["label"]).lower() or want in fold(e["value"]).lower()]
     if not part:
         return None, 0
     # Several elements often carry one label (a window, a heading, the button itself): take the one made to be tapped.
@@ -251,6 +262,10 @@ def ready(target):
     _, boot, _ = run(["adb", "-s", target, "shell", "getprop", "sys.boot_completed"])
     if boot.strip() != "1":
         print("FAIL the emulator has not finished booting"); sys.exit(1)
+    # A system_server restart under load keeps sys.boot_completed but shows the boot animation and the keyguard again.
+    _, anim, _ = run(["adb", "-s", target, "shell", "getprop", "init.svc.bootanim"])
+    if anim.strip() == "running":
+        print("FAIL the emulator is restarting its system (boot animation): wait, then run ready again"); sys.exit(1)
     _, svc, _ = run(["adb", "-s", target, "shell", "service", "check", "input"])
     if "not found" in svc:
         print("FAIL the input service is gone (host load): adb -s %s reboot" % target); sys.exit(1)
@@ -311,7 +326,8 @@ def main():
             if is_ios(target):
                 code, _, err = run(["axe", "type", args[0], "--udid", target])
             else:
-                code, _, err = run(["adb", "-s", target, "shell", "input", "text", args[0].replace(" ", "%s")])
+                # adb joins its arguments into one line for the device's shell: quote it, or an apostrophe ends the command.
+                code, _, err = run(["adb", "-s", target, "shell", "input", "text", shlex.quote(args[0].replace(" ", "%s"))])
             if code != 0:
                 raise RuntimeError("type failed: " + err.strip()[:200])
             print("typed")
@@ -331,8 +347,22 @@ def main():
             if is_ios(target):
                 code, out, err = run(["xcrun", "simctl", "launch", target, args[0]])
             else:
-                code, out, err = run(["adb", "-s", target, "shell", "monkey", "-p", args[0], "-c",
-                                      "android.intent.category.LAUNCHER", "1"])
+                # A debug build can carry a second launcher (LeakCanary's); monkey may open that one.
+                # Under host load the query can come back empty: ask twice before falling back to monkey.
+                comps = []
+                for _ in range(2):
+                    _, found, _ = run(["adb", "-s", target, "shell", "cmd", "package", "query-activities", "--brief",
+                                       "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", args[0]])
+                    comps = [c for c in re.findall(r"^\s*(" + re.escape(args[0]) + r"/[\w.$]+)\s*$", found, re.M)
+                             if "leakcanary" not in c.lower()]
+                    if comps:
+                        break
+                    time.sleep(2)
+                if comps:
+                    code, out, err = run(["adb", "-s", target, "shell", "am", "start", "-n", comps[0]])
+                else:
+                    code, out, err = run(["adb", "-s", target, "shell", "monkey", "-p", args[0], "--pct-syskeys", "0", "-c",
+                                          "android.intent.category.LAUNCHER", "1"])
             print("launched" if code == 0 else "launch failed: " + (err or out).strip()[:200])
             sys.exit(0 if code == 0 else 1)
         elif cmd == "stop" and args:

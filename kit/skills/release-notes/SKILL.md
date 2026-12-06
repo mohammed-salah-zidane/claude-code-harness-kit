@@ -8,12 +8,16 @@ argument-hint: "<version>"
 
 In: the changes since the last release. Out: short, true notes in every locale, read as if written for that reader: one file per locale under `<STORE-METADATA-PATH>` for each app store, plus the in-app notes in `<IN-APP-NOTES>`.
 
-## Fill these in first
+## Where things live
 
-- `<STORE-METADATA-PATH>`: the per-locale release-notes files, and each store's length limit.
+The skill is installed once, in `~/.claude/skills/release-notes/`, and serves every project. Each project keeps `.claude/release-notes/profile.md` with the values below. On the first run in a project, propose every value from the repository (the store metadata folders, the release tags, the string files, any voice or style guide), ask the owner to confirm them in one message, and save it. A project with its own `.claude/skills/release-notes/` is shadowed by this personal copy of the same name: rename one of the two.
+
+## The project profile (`.claude/release-notes/profile.md`)
+
+- `<STORE-METADATA-PATH>`: the per-locale release-notes files, and each store's length limit. For a web product or a library, the changelog file instead.
 - `<IN-APP-NOTES>`: where in-app notes and their strings live, or "none".
 - `<LANGUAGES>`: the languages the product ships in.
-- `<LAST-RELEASE-TAG>`: the tag of the previous release.
+- `<LAST-RELEASE-TAG>`: how to find the previous release's tag, for example the newest tag matching `v*`.
 - `<VOICE-GUIDE>`: the product's voice and each language's register and regional words.
 
 ## Phases, in this order

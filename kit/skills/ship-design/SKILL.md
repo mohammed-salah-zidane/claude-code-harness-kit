@@ -1,6 +1,6 @@
 ---
 name: ship-design
-description: "Turn a design from <DESIGN-SOURCE> into shipped, working code on every platform in <PLATFORMS>: a new screen, a redesign or a feature. Use for \"implement this design\", \"make it match the design\", a design link or frame ids, even a small visual tweak. Delivers the finished feature, not a plan."
+description: "Turn a design into shipped, working code on every platform the project ships: a new screen, a redesign or a feature, from any design source (Figma, Pencil, a design artifact made in Claude, an HTML prototype, Sketch, Penpot or exported files). Use for \"implement this design\", \"make it match the design\", a design link or frame ids, even a small visual tweak. Delivers the finished feature, not a plan."
 argument-hint: "<design link or frame ids>"
 ---
 
@@ -8,15 +8,21 @@ argument-hint: "<design link or frame ids>"
 
 In: the frames of one design. Out: the finished feature on every platform, matching the design, on real data, reviewed and seen running. A design shows one moment; most defects come from guessing what it cannot show: the data, what writes it, other states, languages and platforms.
 
-## Fill these in first
+## Where things live
 
-- `<DESIGN-SOURCE>`: the design tool or file, and how this session reads its values.
+The skill is installed once, in `~/.claude/skills/ship-design/` (this file and `references/design-sources.md`), and serves every project. Each project keeps `.claude/ship-design/profile.md` with the values below, and `runs/<design-slug>/` beside it for screenshots and comparisons (keep `runs/` out of git).
+
+On the first run in a project, create the profile: propose every value from the repository (the design links in its docs and tickets, the token files, the build and test commands in the README or the Makefile), ask the owner to confirm them in one message, and save it. A project that needs more than the profile can say writes it in its CLAUDE.md, which outranks this skill. A project with its own `.claude/skills/ship-design/` is shadowed by this personal copy of the same name: rename one of the two.
+
+## The project profile (`.claude/ship-design/profile.md`)
+
+- `<DESIGN-SOURCE>`: the design tool and file or link, and the reader this session uses for it (an MCP server, a connector, the files of a prototype, or an export). `references/design-sources.md` says how to read each kind; read only the section for this one.
 - `<DESIGN-TOKENS>`: where the design-system tokens and shared components live, per platform.
 - `<PLATFORMS>`: the apps that ship together.
 - `<LANGUAGES>`: the languages the product ships in, and its string files.
 - `<BUILD-COMMAND>`: the debug build per platform.
 - `<TEST-COMMAND>`: the tests per platform.
-- `<EVIDENCE-FOLDER>`: where screenshots and comparisons go.
+- `<EVIDENCE-FOLDER>`: where screenshots and comparisons go; `.claude/ship-design/runs/<design-slug>/` unless the project names another.
 
 ## Phases, in this order
 
@@ -35,7 +41,7 @@ In: the frames of one design. Out: the finished feature on every platform, match
 ## Rules
 
 1. Ship the whole thing: no stub, sample data, TODO or quietly dropped part. Raise a worry and ask; never skip.
-2. The design source is the only authority for visuals: read every color, size, spacing, radius, duration and string from it, never from a screenshot or a guess.
+2. The design source is the only authority for visuals: read every color, size, spacing, radius, duration and string from it through its reader, never from a screenshot or a guess. When the only thing given is a picture, ask for the source first; with none, every value in the phase 4 table is marked estimated and needs the owner's go before phase 7.
 3. Build no screen, state or control the design does not contain; ask about the gap.
 4. One plan covers every platform; a session that builds one leaves a written handoff.
 5. Edit nothing before the plan has a go; after it, build all of it without asking again.
@@ -45,7 +51,7 @@ Done means: it matches the design and was seen running on each platform built, e
 
 ## 1. Anchor the source
 
-Do: resolve each link or frame id to its name. Decide new or rewrite; a rewrite changes the shipped screen, view model, tests and strings, never adds a sibling. Name the platforms this session builds.
+Do: confirm this session can read `<DESIGN-SOURCE>`: its reader is connected and signed in, or its files are on disk. If not, stop and say what needs connecting. Resolve each link or frame id to its name. Decide new or rewrite; a rewrite changes the shipped screen, view model, tests and strings, never adds a sibling. Name the platforms this session builds.
 Proof: the frame list, confirmed by the user.
 Why: a wrong frame or a silent sibling screen wastes everything after it.
 
@@ -63,7 +69,7 @@ Why: an API written from memory is how deprecated code ships.
 
 ## 4. Extract the design
 
-Do: read the node tree with variables and components resolved. Per frame, record layout, gap, padding, sizing, fills per theme, strokes, radii, shadows, font family, size, weight and line height, text, icons and motion. Read the design's spec notes first; use a screenshot only to check your reading.
+Do: read the source's structured values through its reader, as `references/design-sources.md` says for this kind: the node tree, or the HTML and CSS, with variables, styles and components resolved. Per frame, record layout, gap, padding, sizing, fills per theme, strokes, radii, shadows, font family, size, weight and line height, text, icons and motion. Read the design's spec notes first; use a screenshot only to check your reading.
 Proof: a value table per frame.
 Why: a screenshot cannot tell 12 from 13.
 
@@ -85,7 +91,7 @@ Why: near-copies and inline formatting are where drift starts.
 
 ## 6. Assets and strings
 
-Do: export every icon and illustration from the design source, never redrawn or swapped for a system icon, into every platform under matching names. Write every visible string in all `<LANGUAGES>`, each for its reader rather than word for word, with the same placeholders.
+Do: export every icon and illustration from the design source with its own export, never redrawn or swapped for a system icon, into every platform under matching names. Write every visible string in all `<LANGUAGES>`, each for its reader rather than word for word, with the same placeholders.
 Proof: assets and string keys present on every platform.
 Why: then nobody improvises an icon or a hardcoded string mid-build.
 
@@ -115,7 +121,7 @@ Why: reading your diff as a suspect's catches most of what a device catches slow
 
 ## 11. One hand test against the design
 
-Do: one hand test, after the review: install on a device per platform, drive the real flow to the designed state, save something. Compare a screenshot beside the frame: copy, order, spacing, type, color in both themes, radius, shadow, icons, motion; a screen that does not match is fixed, then reshot alone. Give the `tester` agent the states: light, dark, right-to-left, empty, loading, error, offline, locked, long strings, large text.
+Do: one hand test, after the review: install on a device per platform, drive the real flow to the designed state, save something. Compare a screenshot beside the frame, exported from the source at the same size: copy, order, spacing, type, color in both themes, radius, shadow, icons, motion; a screen that does not match is fixed, then reshot alone. Give the `tester` agent the states: light, dark, right-to-left, empty, loading, error, offline, locked, long strings, large text.
 Proof: side-by-side screenshots per state in `<EVIDENCE-FOLDER>`.
 Why: "it compiles" is not done; seen running and matching is.
 

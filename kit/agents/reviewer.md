@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Read-only check of a finished part against its contract, ticket or spec, by an agent that has not seen how the code was written. Use once per part in a /graph run, or for a second opinion on a risky change (sync, money, data loss, security). It does not replace /code-review, which hunts bugs.
+description: Read-only check of a finished part against its contract, ticket or spec, by an agent that has not seen how the code was written. Use once at the end of a /graph run, over the parts that touch sync, money, data loss, concurrency or security, never after each part; or for a second opinion on one risky change. It does not replace /code-review, which hunts bugs.
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high

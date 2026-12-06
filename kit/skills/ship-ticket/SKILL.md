@@ -1,6 +1,6 @@
 ---
 name: ship-ticket
-description: "Ship one <TRACKER> ticket end to end: check its claim, build the whole fix on every platform it touches, then run the tests once, one /code-review, one hand test, and open a pull request to <BASE-BRANCH> with at most two review-bot rounds. Use for /ship-ticket, a named ticket, or the next one. Never merges. Not for releases or designs (use ship-design)."
+description: "Ship one ticket end to end, from any tracker (Jira, Linear, GitHub Issues, GitLab, a ticket file or another): check its claim, build the whole fix on every platform it touches, then run the tests once, one /code-review, one hand test, and open a pull request to the project's base branch with at most two review-bot rounds. Use for /ship-ticket, a named ticket, or the next one. Never merges. Not for releases or designs (use ship-design)."
 argument-hint: "<TICKET-KEY> | next [--plan] [--go] [--resume]"
 ---
 
@@ -10,7 +10,7 @@ One ticket goes in; one proven pull request per repository it changes comes out,
 
 ## Where things live
 
-The skill is installed once, in `~/.claude/skills/ship-ticket/` (this file, `references/templates.md`, `scripts/`), and serves every project. Each project keeps its own folder, `.claude/ship-ticket/`:
+The skill is installed once, in `~/.claude/skills/ship-ticket/` (this file, `references/templates.md`, `references/trackers.md`, `scripts/`), and serves every project. Each project keeps its own folder, `.claude/ship-ticket/`:
 
 - `profile.md`: the values below.
 - `traps.md`, `self-check.md`, `timings.md`: that project's lessons and timings.
@@ -20,7 +20,7 @@ On the first run in a project, create the folder: propose every profile value fr
 
 ## The project profile (`.claude/ship-ticket/profile.md`)
 
-- `<TRACKER>`: Jira, Linear or GitHub Issues, with access, assignee and state names.
+- `<TRACKER>`: the tracker and how this session reaches it (an MCP server, a command-line tool, or a ticket file in the repository), with the assignee, the state names, the label for "needs a decision" and how "next" is ordered. `references/trackers.md` gives the usual way for each tracker; read only the section for this one.
 - `<TICKET-KEY>`: the key format, such as `ABC-123`.
 - `<BASE-BRANCH>`: the branch pull requests target.
 - `<PLATFORMS>`: the apps that ship together, and their repositories.
@@ -97,7 +97,7 @@ Stop, log the reason, comment on the ticket and tell the user when:
 
 ## 1. Ticket and gates
 
-Do: take the given key, or with `next` the first open ticket in the board's own order. Read it with its labels, links and comments; comments win. Stop on a decision-needed label, an open blocker, someone else's work, or an epic. Size it, set its mode, create the log, move it to In Progress, assign it and post "Work started".
+Do: take the given key, or with `next` the first open ticket in the board's own order. Read it with its labels, links and comments; comments win. Stop on a decision-needed label, an open blocker, someone else's work, or an epic. Size it, set its mode, create the log, move it to the profile's in-progress state, assign it and post "Work started", each the way `<TRACKER>` says.
 Proof: key, size and mode.
 Why: a blocked, undecided or taken ticket wastes a run.
 
@@ -144,7 +144,7 @@ Why: test runs after every step are where long tickets lose their days.
 
 ## 6. Tests, once
 
-Do: when all the code is written, run once on each platform touched: the new tests first as a fast fail, then the full suite (it includes the module tests) and static checks (`<TEST-COMMAND>`), output to files. Show that a failure you did not cause is old (the same test on `<BASE-BRANCH>`), then fix it in this ticket when it is within reach. A fixed failure is re-checked by its test class, not by another full run. Start the suites in the background and go straight to phase 7; do not wait for them.
+Do: when all the code is written, run once on each platform touched: the new tests first as a fast fail, then the full suite (it includes the module tests) and static checks (`<TEST-COMMAND>`), output to files. When the project has no CI, or its CI is switched off, the same run includes every check that CI would have run (linters, formatters, guard scripts): otherwise their findings wait for the next ticket. Show that a failure you did not cause is old (the same test on `<BASE-BRANCH>`), then fix it in this ticket when it is within reach. A fixed failure is re-checked by its test class, not by another full run. Start the suites in the background and go straight to phase 7; do not wait for them.
 Proof: each command and its counts.
 Why: a count you read is evidence; "tests pass" from memory is not.
 
@@ -162,7 +162,7 @@ Why: unit tests prove the unit; only the real flow shows what a person gets.
 
 ## 9. Pull request, review bot and tracker
 
-Do: when "Ready to open" holds, open it without asking again: a clean tree, only this ticket's commits, the body from the template, linked to its sibling pull requests. Unless `<REVIEW-BOT>` is none, run at most two rounds: request a review and wait in one blocking command for one on the head commit; fix each real comment in its own commit on every platform it holds for, re-checking each fix once; reply on every thread with the commit or proof that nothing needs to change, and resolve it; request round 2 once, fix it the same way, and request no third. A bot that could not review counts as not verified. Then post "Pull request opened", move the ticket to In Review, comment on any existing ticket this pull request also resolves, and tell the user what changed and what was and was not verified. Record the run's timing (rule 12).
+Do: when "Ready to open" holds, open it without asking again: a clean tree, only this ticket's commits, the body from the template, linked to its sibling pull requests. Unless `<REVIEW-BOT>` is none, run at most two rounds: request a review and wait in one blocking command for one on the head commit (`scripts/review-bot-wait.sh` for a bot on GitHub); fix each real comment in its own commit on every platform it holds for, re-checking each fix once; reply on every thread with the commit or proof that nothing needs to change, and resolve it; request round 2 once, fix it the same way, and request no third. A bot that could not review counts as not verified. When the project has no CI, or it is off, never start, re-enable or wait for a workflow: the body says the local suites are the evidence. Then post "Pull request opened", move the ticket to In Review, comment on any existing ticket this pull request also resolves, and tell the user what changed and what was and was not verified. Record the run's timing (rule 12).
 Proof: the links, each round in the body, the comment and the new state.
 Why: the owner reads the pull request and the ticket first, so both tell the truth about every check.
 
@@ -176,6 +176,6 @@ In a `next` batch, a ticket that waits for the owner does not hold the batch. Wh
 
 Ready to open: phases 1 to 8 passed in order on the pushed code, with evidence; each acceptance criterion has a test and a scenario, or the owner's written decision; the platforms agree, or the body says why one needs nothing; the diff holds this ticket's change and the fixes found on the way, nothing else; new strings exist in all `<LANGUAGES>`; the body claims nothing unseen.
 
-Done: the bot rounds are finished, the owner said to merge, the merged tree passed the full suite once, the merge is pinned to the tested commit, and the merge closed the ticket: the owner's word to merge is the word to close.
+Done: the bot rounds are finished, every review thread is answered and resolved, the owner said to merge, the merged tree passed the full suite once on each repository (fetched again right before the merge call; if `<BASE-BRANCH>` moved, merged in and run again), the merge is pinned to the tested commit, and the merge closed the ticket: the owner's word to merge is the word to close.
 
 Clean-up, right after the merge and not before (the review and the bot fixes use these), once any script worth keeping has moved from the evidence folder into `scripts/`: remove the ticket's worktrees and their build folders, the merged branch (local and remote), the devices the log says it created (never a shared one), and its evidence folder with its screenshots, recordings and builds. Keep the log. A run ends In Review or Done, never in between.

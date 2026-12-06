@@ -4,7 +4,7 @@ I want you to audit my whole Claude Code setup on this machine, clean it, and in
 
 This file comes from a rebuild that someone else did on their own machine in November 2026, on Claude Code 2.1.325. The lessons and the kit are theirs. My machine, my projects and my plugins are different, so measure here first, and show me one plan before you remove or overwrite anything.
 
-This file sits in a kit folder. Paths such as `kit/agents/` and `templates/` are relative to the folder this file is in. `README.md` there explains the ideas, and `SKILLS.md` lists what the original setup kept.
+This file sits in a kit folder. Paths such as `kit/agents/` and `templates/` are relative to the folder this file is in. `README.md` there explains the ideas and lists everything the original setup runs, and `install.sh` installs the kit.
 
 ## What I want
 
@@ -128,14 +128,19 @@ If I chose the Concise output style, copy `kit/output-styles/Concise.md` to `~/.
 
 ## Step 5. Install the kit in `~/.claude`
 
-Copy these files. If a file of the same name exists, show me the difference and merge; do not overwrite my own rules.
+Use the kit's installer, `install.sh` in the kit folder. It adds only what is missing and never overwrites a file of mine. It backs up what it changes into `~/.claude/backups/harness-kit-<time>/`, with an `ADDED.txt` and a `RESTORE.md`. It skips a skill that one of my projects already has under the same name, because a personal skill would hide the project's own.
 
-| From the kit folder | To | Note |
-|---|---|---|
-| `kit/global-CLAUDE.md` | `~/.claude/CLAUDE.md` | Add its sections to mine. |
-| `kit/agents/scout.md`, `builder.md`, `reviewer.md`, `tester.md` | `~/.claude/agents/` | They use the model aliases `sonnet` and `opus`. If my plan lacks one, set the nearest model I have. `scout` and `reviewer` are read-only by instruction, not by tool: they keep Bash for `git diff` and searches. |
-| `kit/skills/graph/SKILL.md` | `~/.claude/skills/graph/SKILL.md` | It sets `disable-model-invocation: true`, so it costs nothing until I start it with `/graph`. |
-| `kit/skills/architecture/` (the whole folder) | `~/.claude/skills/architecture/` | Also started only by me, with `/architecture`. Step 6 uses it. |
+1. While you take inventory in step 2, run `./install.sh --dry-run --no-settings` and put its lines in the plan. Step 4 does the settings by hand, with the rules given there.
+2. After my go, run `./install.sh --yes --no-settings`. Add `--plugins <list>` only for the plugins I chose in step 2.
+3. Read every line it printed. For a `KEEP` line, a file of mine that differs from the kit's, show me the difference and merge it with my go; do not overwrite my own rules. For `KEEP CLAUDE.md`, merge the sections of `kit/global-CLAUDE.md` into mine by hand. For a `SKIP` line, tell me which project's own skill it protects.
+
+What it installs:
+
+- `kit/agents/`: `scout`, `builder`, `reviewer` and `tester`. They use the model aliases `sonnet` and `opus`. If my plan lacks one, set the nearest model I have. `scout` and `reviewer` are read-only by instruction, not by tool: they keep Bash for `git diff` and searches.
+- `kit/skills/graph/` and `kit/skills/architecture/`. Both set `disable-model-invocation: true`, so they cost nothing until I start them with `/graph` or `/architecture`. Step 6 uses `/architecture`.
+- `kit/skills/ship-ticket/`, `ship-design/` and `release-notes/`, once for every project. Step 6 says how each project gets its profile.
+- The sections of `kit/global-CLAUDE.md`, in a marked block at the end of my `~/.claude/CLAUDE.md`.
+- `kit/output-styles/Concise.md`. It is used only if `outputStyle` names it.
 
 ## Step 6. Each project
 
@@ -193,7 +198,7 @@ When compacting, keep: the task or ticket and the current step, the paths of any
 
 `templates/project-CLAUDE.md` is a model of the result: commands, numbered hard rules, pointers to path-scoped rule files, where things are, graph lanes, compact instructions, gotchas. The files in `templates/rules/` show rule files that load only for matching paths. Move long material out of CLAUDE.md into files of that kind.
 
-**Workflow skills.** `templates/skills/` holds three procedure skills generalized from the original setup: `ship-ticket`, `ship-design` and `release-notes`. Do not install `ship-design` and `release-notes` as they are: for each procedure I repeat, ask me how I do it today, fill the template's placeholders from this project (branches, test and build commands, platforms), remove the phases that do not apply, and save the result as `.claude/skills/<name>/` in the project. `ship-ticket` is different: install it once, as `~/.claude/skills/ship-ticket/`, so every project ships the same way; each project then keeps only `.claude/ship-ticket/profile.md` (tracker, branches, commands, platforms, evidence folder) and its own lessons, which the skill creates with me on its first run there. If I already have a skill for that procedure, compare it with the template and tell me what mine is missing: a log that survives a compaction, a gate with its proof for each phase, "claim only what you ran", stop conditions, lessons kept in a reference file. The `ship-ticket` template comes with a `scripts/` folder (a device helper for hand tests, a script that times a run) and a `references/` folder; copy both with it.
+**Workflow skills.** Step 5 installed `ship-ticket`, `ship-design` and `release-notes` once, in `~/.claude/skills/`, so every project works the same way. Each project keeps only a profile (`.claude/ship-ticket/profile.md`, `.claude/ship-design/profile.md`, `.claude/release-notes/profile.md`) and its own lessons, which each skill writes with me on its first run there; do not write them now unless I ask. `ship-ticket` works with any tracker (`references/trackers.md`) and `ship-design` with any design source (`references/design-sources.md`). If a project already has its own skill for one of these procedures, the installer left the personal copy out. Compare mine with the kit's and tell me what mine is missing: a log that survives a compaction, a gate with its proof for each phase, "claim only what you ran", stop conditions, lessons kept in a reference file. Then I choose: keep mine, take the missing parts into it, or replace mine with the kit's.
 
 ## Step 7. Verify
 
@@ -207,9 +212,9 @@ When compacting, keep: the task or ticket and the current step, the paths of any
 
 ## Step 8. Compare my setup with the original
 
-`README.md` in this folder describes the daily flow of the original setup, and `SKILLS.md` lists what it kept, by role, with how often each was used. After the cleanup:
+`README.md` in this folder describes the daily flow of the original setup, and its section "Everything the original setup runs" lists the skills, plugins and MCP servers it uses, by role, with how often each was used. After the cleanup:
 
-- For each role in `SKILLS.md` that matches the work I do, tell me which of my own skills fills it, and which roles I have nothing for. Do not install third-party skills for me; name them and let me choose.
+- For each role in that section that matches the work I do, tell me which of my own skills fills it, and which roles I have nothing for. Do not install third-party skills for me; name them and let me choose.
 - If I have plugins that act through hooks on every session, show me their always-on cost and what their hooks inject, and let me decide.
 - Tell me which of my repeated procedures has no skill yet.
 
@@ -229,7 +234,7 @@ In plain sentences, short:
 ## How I work with this setup afterwards
 
 - A code review, in any wording, is one `/code-review` at `high`, once per diff.
-- A large task with separable parts is a `/graph` run that I start: a run file first, the advisor on the plan, each node with the eight-line contract, a gate after every node, the review once at the end.
+- A large task with separable parts is a `/graph` run that I start: a run file first, the advisor on the plan, each node with the eight-line contract, a light gate after every node, then one reviewer pass, the tests, the review and the hand test once at the end.
 - One helper is fine without a graph: a `reviewer` for a second opinion, a `tester` for a device, a `scout` for a wide search.
 - The advisor is called on the plan, on a second failed attempt, and before saying done. Not on routine steps.
 - I clear the conversation between unrelated tasks, and compact with a focus at a part boundary.

@@ -75,12 +75,12 @@ Point at files instead of pasting their content. Never put your own conclusions 
 
 ## 6. The gate
 
-Run it before the next node starts:
+The gate is light, so the run keeps the graph's gains without paying for a full check per part. Run it before the next node starts:
 
-- Read the diff in full: `git diff --stat`, then each changed file. Nothing outside the node's list.
-- Re-run the exit commands yourself when the report's counts are the only proof.
-- A part that touches sync, money, data loss, concurrency or security gets one `reviewer` check against its contract. Every other part relies on this gate and the one `/code-review` at the end.
-- A change a person can see gets one `tester` run, with pictures beside the design. No `tester` node before the build, for facts or baselines: facts for the plan come from scouts reading code.
+- The closed file list: `git diff --stat`, nothing outside the node's list. Read in full only the shared values (names, keys, stored fields, copy keys, numbers) against the contract.
+- The node's compile result. Re-run the exit commands yourself when the report's counts are the only proof.
+- The full reading comes once, at the end of the whole build (section 8): one `reviewer` pass over the parts that touch sync, money, data loss, concurrency or security, against their contracts, then the one `/code-review`. Never a reviewer node per part.
+- A change a person can see gets one `tester` run per platform at the end, with pictures beside the design. No `tester` node before the build, for facts or baselines: facts for the plan come from scouts reading code.
 - Failed gate: send the findings back to the same node as its new contract. SendMessage keeps its context. Second failure: advisor. Third: you take the node.
 - Update the node's status in `GRAPH.md`.
 
@@ -90,4 +90,4 @@ Twenty files to migrate or twenty-four languages to check is a fan-out, not a se
 
 ## 8. Finish
 
-Run the project's review once on the whole change, then the full checks. Report what was built, what was not, what was not run and why, the open questions, and the run's cost from `/usage`.
+When every node has passed its gate: one `reviewer` pass on the risky parts (section 6), the full tests once, the project's review once on the whole change, then one hand test per platform. Fix what they find in one pass; a fix gets its tests and its scenario in the hand test, not another review. Report what was built, what was not, what was not run and why, the open questions, and the run's cost from `/usage`.
