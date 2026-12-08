@@ -37,7 +37,7 @@ Next step: <the exact next action, written so a fresh session can start from it>
 - [ ] 6. Tests, once: <evidence>
 - [ ] 7. One /code-review, fixes re-checked: <evidence>
 - [ ] 8. One hand test: <evidence>
-- [ ] 9. Pull request, review bot (two rounds at most) and tracker: <evidence>
+- [ ] 9. Pull request, review bot (rounds until clean, a quick review per round, one closing hand test) and tracker: <evidence>
 
 ## Verdict
 Reach: <steps from launch to the broken line, or "no path: <why>">

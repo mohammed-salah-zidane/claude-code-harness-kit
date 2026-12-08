@@ -71,14 +71,14 @@ flowchart LR
   D --> F[One code review]
   E --> G[Fixes, with their tests]
   F --> G
-  G --> H[Hand test, each platform at once] --> I[Pull request] --> J[Review bot, two rounds at most] --> K[Merge, on your word]
+  G --> H[Hand test, each platform at once] --> I[Pull request] --> J[Review bot until clean, a quick review per round] --> J2[Suites and one hand test of the PR fixes] --> K[Merge, on your word]
 ```
 
 1. **Every task starts as a ticket.** `/ship-ticket` reads it with its comments, confirms the problem is real before changing any code, and writes the plan into a ship log in the repository. There is no separate plan document.
 2. **The whole ticket is built before anything is checked.** Then the test suites run once, and one `/code-review` at `high` starts while they run.
-3. **A fix gets only the check that proves it.** A fix made after the review is not reviewed again. Its tests are written with it, and its scenario joins the hand test.
+3. **A fix gets only the check that proves it.** A fix made after the review and before the pull request is not reviewed again. Its tests are written with it, and its scenario joins the hand test. On the pull request, each round of review-bot fixes gets one quick review of those fixes only.
 4. **One hand test per platform, run at the same time.** A `tester` agent works through a written case list on a simulator or emulator and saves screenshots. It never fixes code.
-5. **The pull request goes out with its evidence.** An automated reviewer, if the project has one, gets two rounds at most. The skill never merges on its own: when you say to merge, the full suite runs once more on the merged tree first.
+5. **The pull request goes out with its evidence.** An automated reviewer, if the project has one, is asked again after each round of fixes until it is clean; no suites and no hand test run between rounds. Then the suites run once and one hand test checks every fix made on the pull request. The skill never merges on its own: when you say to merge, the full suite runs once more on the merged tree first.
 6. **State lives in files**: the ship log, the evidence folder, the run file. Compacting or clearing the conversation loses nothing.
 
 The other skills follow the same shape.

@@ -1,6 +1,6 @@
 ---
 name: ship-ticket
-description: "Ship one ticket end to end, from any tracker (Jira, Linear, GitHub Issues, GitLab, a ticket file or another): check its claim, build the whole fix on every platform it touches, then run the tests once, one /code-review, one hand test, and open a pull request to the project's base branch with at most two review-bot rounds. Use for /ship-ticket, a named ticket, or the next one. Never merges. Not for releases or designs (use ship-design)."
+description: "Ship one ticket end to end, from any tracker (Jira, Linear, GitHub Issues, GitLab, a ticket file or another): check its claim, build the whole fix on every platform it touches, then run the tests once, one /code-review, one hand test, and open a pull request to the project's base branch with review-bot rounds until it is clean and one closing hand test. Use for /ship-ticket, a named ticket, or the next one. Never merges. Not for releases or designs (use ship-design)."
 argument-hint: "<TICKET-KEY> | next [--plan] [--go] [--resume]"
 ---
 
@@ -41,7 +41,7 @@ Check the ticket, build all of it, then run each check once, in this order:
 3. Tests once: new, module and full suites, static checks (phase 6). The suites run in the background.
 4. One `/code-review` at `high` of the whole diff, started while the suites run, and its fixes (phase 7).
 5. One hand test, after the review: one `tester` per platform, all at the same time (phase 8).
-6. The pull request, then the review bot, two rounds at most (phase 9).
+6. The pull request, then the review bot round after round until it is clean, each round's fixes checked by one quick `/code-review high`; then the suites once and one hand test of every fix made on the pull request, before the merge (phase 9).
 
 **Use the waits.** Each check still runs once, on the same code; nothing sits idle:
 
@@ -56,9 +56,10 @@ Check the ticket, build all of it, then run each check once, in this order:
 | The fix | Its one check |
 |---|---|
 | Made at step 3 or 4 (a red test, a review finding) | Its tests, and its scenario added to the hand test's case list |
-| Made at step 5 or 6 (after the hand test) | Its scenario on the device if a person can see it; otherwise the test classes that cover it |
+| Made at step 5 (after the hand test, before the pull request) | Its scenario on the device if a person can see it; otherwise the test classes that cover it |
+| Made at step 6 (a review-bot or pull request comment fix) | One quick `/code-review high` of that round's fixes and the code they touch; its scenario joins the closing hand test |
 
-No fix is code-reviewed again, whatever it touches: the hand test checks the fixes in place of another review. So every review fix needs a hand-test case that reaches it; for a fix no person can reach, write in the case list which tests cover it. Log each re-check: the fix, the check chosen, the result. Merging, on the owner's word, adds one full suite on the merged tree.
+Before the pull request, no fix is code-reviewed again, whatever it touches: the hand test checks the fixes in place of another review. After it opens, the review-bot loop applies: each round of fixes gets one quick `/code-review high` on those fixes and the code they touch, with their tests; commit, push and request the bot again until it has nothing left that needs code; no suite run and no hand test inside the loop; when it is clean, the suites run once and one hand test checks every fix made on the pull request since the full hand test, before the merge. So every review fix needs a hand-test case that reaches it; for a fix no person can reach, write in the case list which tests cover it. Log each re-check: the fix, the check chosen, the result. Merging, on the owner's word, adds one full suite on the merged tree.
 
 **Re-checks without repeats.** A scenario that passed on code that did not change is never run again:
 
@@ -67,7 +68,7 @@ No fix is code-reviewed again, whatever it touches: the hand test checks the fix
 - The re-check run holds the failed cases and the cases whose "Touches" column names something the fix changed. Nothing else.
 - Send it to the same tester (`SendMessage`) while it is fresh; a new tester gets the earlier result table.
 - A second re-check round on a platform gets a line in the log saying what the first missed.
-- The review bot's fixes that a person can see are checked on the device once, together, after its last round; a round-1 fix does not get a build, an install and a tester run of its own.
+- The review bot's fixes are never hand tested round by round. When the bot is clean, one closing hand test, one `tester` per platform at the same time, checks every fix made on the pull request since the full hand test.
 
 ## Rules
 
@@ -162,7 +163,7 @@ Why: unit tests prove the unit; only the real flow shows what a person gets.
 
 ## 9. Pull request, review bot and tracker
 
-Do: when "Ready to open" holds, open it without asking again: a clean tree, only this ticket's commits, the body from the template, linked to its sibling pull requests. Unless `<REVIEW-BOT>` is none, run at most two rounds: request a review and wait in one blocking command for one on the head commit (`scripts/review-bot-wait.sh` for a bot on GitHub); fix each real comment in its own commit on every platform it holds for, re-checking each fix once; reply on every thread with the commit or proof that nothing needs to change, and resolve it; request round 2 once, fix it the same way, and request no third. A bot that could not review counts as not verified. When the project has no CI, or it is off, never start, re-enable or wait for a workflow: the body says the local suites are the evidence. Then post "Pull request opened", move the ticket to In Review, comment on any existing ticket this pull request also resolves, and tell the user what changed and what was and was not verified. Record the run's timing (rule 12).
+Do: when "Ready to open" holds, open it without asking again: a clean tree, only this ticket's commits, the body from the template, linked to its sibling pull requests. Unless `<REVIEW-BOT>` is none, run rounds until the bot is clean: request a review and wait in one blocking command for one on the head commit (`scripts/review-bot-wait.sh` for a bot on GitHub); fix each real comment with its tests on every platform it holds for; run one quick `/code-review high` on that round's fixes and the code they touch; commit and push; reply on every thread with the commit or proof that nothing needs to change, and resolve it; request the bot again. No suite run and no hand test inside the loop. When it is clean, run the full suites and static checks once and one closing hand test of every fix made on the pull request since the full hand test. A bot that could not review counts as not verified. When the project has no CI, or it is off, never start, re-enable or wait for a workflow: the body says the local suites are the evidence. Then post "Pull request opened", move the ticket to In Review, comment on any existing ticket this pull request also resolves, and tell the user what changed and what was and was not verified. Record the run's timing (rule 12).
 Proof: the links, each round in the body, the comment and the new state.
 Why: the owner reads the pull request and the ticket first, so both tell the truth about every check.
 
@@ -176,6 +177,6 @@ In a `next` batch, a ticket that waits for the owner does not hold the batch. Wh
 
 Ready to open: phases 1 to 8 passed in order on the pushed code, with evidence; each acceptance criterion has a test and a scenario, or the owner's written decision; the platforms agree, or the body says why one needs nothing; the diff holds this ticket's change and the fixes found on the way, nothing else; new strings exist in all `<LANGUAGES>`; the body claims nothing unseen.
 
-Done: the bot rounds are finished, every review thread is answered and resolved, the owner said to merge, the merged tree passed the full suite once on each repository (fetched again right before the merge call; if `<BASE-BRANCH>` moved, merged in and run again), the merge is pinned to the tested commit, and the merge closed the ticket: the owner's word to merge is the word to close.
+Done: the bot is clean, the closing suites and hand test passed, every review thread is answered and resolved, the owner said to merge, the merged tree passed the full suite once on each repository (fetched again right before the merge call; if `<BASE-BRANCH>` moved, merged in and run again), the merge is pinned to the tested commit, and the merge closed the ticket: the owner's word to merge is the word to close.
 
 Clean-up, right after the merge and not before (the review and the bot fixes use these), once any script worth keeping has moved from the evidence folder into `scripts/`: remove the ticket's worktrees and their build folders, the merged branch (local and remote), the devices the log says it created (never a shared one), and its evidence folder with its screenshots, recordings and builds. Keep the log. A run ends In Review or Done, never in between.
