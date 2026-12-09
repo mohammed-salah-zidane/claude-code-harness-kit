@@ -196,6 +196,8 @@ The kit comes from one rebuild in November 2026 and has been kept in step with t
 
 **17. After a fix, run again only what the fix touches.** The failed cases and the cases that exercise the changed code, in one batch per platform, sent back to the tester that already knows the screens. A scenario that passed on code that did not change proves nothing a second time.
 
+**18. Recommendations start from the market.** Before recommending an answer, or asking a question with a recommended answer, look at how the leading competitors and comparable products handle the same choice, with sources. Recommend what competes with them or beats them, and say where the recommendation trails one and why. Undocumented behaviour stays unknown. Measured data still decides what ships.
+
 ## What has been measured and what has not
 
 | Claim | Status |

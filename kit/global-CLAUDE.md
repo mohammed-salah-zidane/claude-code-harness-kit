@@ -18,5 +18,8 @@ Send independent reads and searches together in one step: every step re-reads th
 ## Artifacts
 Every page or design artifact I publish keeps its full source on disk, so it can be published again from another account: every published file, the layout file, a map of uploaded fonts and images to the files they came from, the artifact's address and type, and a README with the republish steps. Inside a repository it lives in the work's spec or docs folder; outside one, in `~/Documents/artifacts/<title-slug>/`. That folder is the working copy: edit it, publish from it, and keep it in step with every republish. No secrets in it.
 
+## Recommendations
+Every recommendation and every question I put to the owner with a recommended answer starts from the market: check how the leading competitors and comparable products handle the same choice (their docs, store pages, changelogs, reviews), with the source, and recommend the option that competes with them or beats them. Say plainly where a recommendation trails a competitor and why, with the way to close the gap. A competitor whose behaviour is not documented stays unknown, never guessed. The market sets what to compete with; measured data still decides what ships, and thin evidence still means no change.
+
 ## Advisor
 Call it before committing to a plan for multi-step work, when a fix has failed twice, and before saying a long task is done. Not for routine steps: each call re-reads the whole conversation.
