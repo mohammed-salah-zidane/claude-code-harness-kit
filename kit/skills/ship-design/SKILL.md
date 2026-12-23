@@ -113,15 +113,15 @@ Do: decide each row, even if "unchanged": every path that creates or edits this 
 Proof: a wiring table, a decision per row.
 Why: this is where "it looks right but does not work" is caught.
 
-## 10. Tests once, then one review
+## 10. One review, its fixes, then the tests once
 
-Do: build every platform and run `<TEST-COMMAND>` once; fix every failure and rerun only what failed. Then run `/code-review` at `high` once on the whole diff. The sides it checks for a design: correctness (boundaries, signs, rounding, money types, time zones, missing values), concurrency, completeness, architecture, tokens and parity, strings, gating, and that replaced code is deleted. Fix every finding; a fix gets its tests, and the hand test in phase 11 covers what a person sees. Neither the diff nor a fix is reviewed again.
+Do: build every platform, then run `/code-review` at `high` once on the whole diff. The sides it checks for a design: correctness (boundaries, signs, rounding, money types, time zones, missing values), concurrency, completeness, architecture, tokens and parity, strings, gating, and that replaced code is deleted. Fix every finding in one batch, with its tests; one quick `/code-review high` reads the batch, and a batch of words, colors or spacing gets none. Then merge the latest base branch in and run `<TEST-COMMAND>` once; fix every failure and rerun only what failed.
 Proof: findings and fixes, written down.
 Why: reading your diff as a suspect's catches most of what a device catches slowly.
 
 ## 11. One hand test against the design
 
-Do: one hand test, after the review: install on a device per platform, drive the real flow to the designed state, save something. Compare a screenshot beside the frame, exported from the source at the same size: copy, order, spacing, type, color in both themes, radius, shadow, icons, motion; a screen that does not match is fixed, then reshot alone. Give the `tester` agent the states: light, dark, right-to-left, empty, loading, error, offline, locked, long strings, large text.
+Do: one hand test, after the tests, by somebody who did not build the screen (the design gate: `design-gate` skill): install on a device per platform, drive the real flow to the designed state, save something. Compare a screenshot beside the frame, exported from the source at the same size: copy, order, spacing, type, color in both themes, radius, shadow, icons, motion; a screen that does not match is fixed, then reshot alone. Give the `tester` agent the states: light, dark, right-to-left, empty, loading, error, offline, locked, long strings, large text.
 Proof: side-by-side screenshots per state in `<EVIDENCE-FOLDER>`.
 Why: "it compiles" is not done; seen running and matching is.
 

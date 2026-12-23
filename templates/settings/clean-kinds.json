@@ -1,0 +1,7 @@
+{
+  "never": [],
+  "kinds": [
+    {"name": "test-results", "what": "Xcode test result bundles older than 2 days", "globs": ["~/Library/Developer/Xcode/DerivedData/*/Logs/Test/*.xcresult"], "older_days": 2, "approved": false},
+    {"name": "old-derived-data", "what": "Xcode build folders no build touched for 7 days; the next build of that project starts from nothing", "globs": ["~/Library/Developer/Xcode/DerivedData/*-*"], "older_days": 7, "approved": false}
+  ]
+}

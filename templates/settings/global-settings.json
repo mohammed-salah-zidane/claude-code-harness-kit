@@ -1,8 +1,7 @@
 {
   "model": "<your main model, for example opus>",
-  "advisorModel": "<a model at or above the main one, for example fable or opus>",
   "effortLevel": "high",
-  "autoCompactWindow": 300000,
+  "autoCompactWindow": 400000,
   "workflowSizeGuideline": "small",
   "skillListingBudgetFraction": 0.005,
   "outputStyle": "Concise",
@@ -12,6 +11,75 @@
   "permissions": {
     "ask": [
       "Workflow"
+    ],
+    "deny": [
+      "Read(//**/.env)",
+      "Read(//**/.env.local)",
+      "Read(//**/.env.production)",
+      "Read(//**/*.p12)",
+      "Read(//**/*.p8)",
+      "Read(//**/*.jks)",
+      "Read(//**/*.keystore)",
+      "Read(//**/*.mobileprovision)",
+      "Read(//**/*service-account*.json)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/guard_shell.py",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/guard_files.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/session_start.py",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": "builder",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/builder_stop.py",
+            "timeout": 90
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/setup_stop.py",
+            "timeout": 30
+          }
+        ]
+      }
     ]
   }
 }

@@ -24,14 +24,15 @@ If none holds, say so and work inline.
 
 Create the run folder: the folder the project's CLAUDE.md names for graph runs, or `.claude/graph/<short-name>/` when it names none (keep it out of git). Write `GRAPH.md` there:
 
-- The source of truth (ticket, spec, design) and which one wins when they differ.
-- The limits of this host and project: builds at a time, lanes, devices.
+- The source of truth. For everything a person sees, reads or taps it is the design. The spec adds only what a design cannot show: money rules, data, permissions and limits. Where they disagree about a screen, the spec is corrected.
+- The limits of this host and project: builds at a time, lanes, devices. Heavy jobs go through `~/.claude/bin/heavy`, devices come from `~/.claude/bin/device list`, where they exist.
 - The node table: id · job · agent · needs · output file · status.
 - What you read as approved, and what stays the owner's decision.
+- For anything a person sees: the groups of screens in the order a person meets them, by design code. Read the design gate first (the `design-gate` skill, `~/.claude/skills/design-gate/SKILL.md` or the project's own copy); its six gates are part of this run. A plan ordered by layers (data, then logic, then screens) is wrong for an app.
 
 Keep `GRAPH.md` current. It is what lets you compact or clear the conversation and continue.
 
-Then call the advisor once on the plan, before the first node starts.
+**One second look, before a big module** (several screens, or one change across repositories). When the plan is written and before the first builder starts, one fresh `reviewer` with `model: fable` reads only `GRAPH.md` and the list of designs, and answers in ten lines: what is missing, what is in the wrong order, what will be built twice. Correct the plan, and write under "Second look" in `GRAPH.md` what it found and what you changed, so that after three modules the owner can see whether it earns its place. The built-in advisor is never consulted, by the lead or by a node.
 
 ## 3. Nodes
 
@@ -45,22 +46,23 @@ Then call the advisor once on the plan, before the first node starts.
 Pass `model` on the call only when a node needs more or less than its default: Opus for a hard design read, Haiku for a file listing.
 
 - **Size.** A node is a piece one agent finishes well inside its turn limit. Split a larger part into nodes that run one after another. Each starts fresh from files, not from the previous node's chat.
-- **Width.** At most three nodes at once. One builder per repository at a time. Builders never share a file.
+- **Width.** At most three nodes at once, unless the owner named another number. One builder per repository at a time, unless the project has a lane for each. Builders never share a file. Count what waits for a check: when that pile is bigger than one group, half of the builders repair differences instead of building new screens, until it is gone.
 - **Questions.** A node cannot ask the owner. It writes the question down and stops; you ask.
 - A node is a subagent. Start a separate full session only when the owner wants to watch or steer that node directly.
 
 ## 4. The contract
 
-Every node gets all eight lines:
+Every node gets all eight lines, and a node with a screen gets line 9. A builder's first message also names, each on its own line, `Scratch: <run folder>/scratch/<name>` and `Queue: <run folder>/queue/<name>`:
 
 1. Goal, in one sentence.
 2. Read first: paths and line ranges.
 3. Files it may create or change, as a closed list. For a scout: its output file only.
 4. Shared values, each with its one definition: names, keys, numbers, tokens.
-5. Tests to write first, and the failing proof wanted (builders).
+5. Tests to write with the code (builders). Nobody runs them before the end.
 6. Exit commands, and the counts to report.
 7. Stop rules: on a blocker, a file outside the list or a product question, stop and write it down.
 8. Report file path, with the headings: Changed · Tests (command, counts) · Not done · Questions · Risks.
+9. The design codes it covers, their value sheets, their taps from the map and their motions, and the line "follow the design gate". A screen without a code has no contract: design it first.
 
 Point at files instead of pasting their content. Never put your own conclusions in a reviewer's brief.
 
@@ -71,7 +73,10 @@ Point at files instead of pasting their content. Never put your own conclusions 
 - Long command output goes to a file; read the failing part.
 - You do not drive devices, and you do not build a part a node could build. You write contracts, run gates, fix the small things a gate finds, and talk to the owner.
 - At a part boundary, bring `GRAPH.md` up to date, then compact with it as the focus, or clear and read it again. One part's history does not ride into the next.
-- Advisor: three planned calls per run. On the plan; on a node's second failed gate or a change of approach; before you say done. Each call re-reads the whole conversation, so add none for routine steps.
+- **Builders build, the lead checks.** A builder compiles a group, sends one line and takes its next brief; it takes no pictures, compares nothing and runs no suites. While it builds, you check what came in, send one list of exact fixes per group or repair small things yourself, and prepare the next words, values and briefs.
+- **Two briefs ahead.** Keep two briefs in each builder's queue folder, `01-….md`, `02-….md`. When the builder finishes, a hook moves the first one to `taken/` and hands it over, so nobody waits for you. A list of fixes goes in as `00-fixes.md` and comes first. A file called `STOP` ends the handing over; an empty queue lets the builder stop.
+- **Every step that compiles is committed** on the feature branch by the project's step script, and you push after each group. Never on the main or the development branch.
+- **Cleaning.** The same hook tidies a builder's scratch folder: it stops what the builder started, deletes its build output and shortens its logs. After each group run `~/.claude/bin/clean list`, then `clean now`, which deletes only the kinds the owner approved.
 
 ## 6. The gate
 
@@ -79,9 +84,9 @@ The gate is light, so the run keeps the graph's gains without paying for a full 
 
 - The closed file list: `git diff --stat`, nothing outside the node's list. Read in full only the shared values (names, keys, stored fields, copy keys, numbers) against the contract.
 - The node's compile result. Re-run the exit commands yourself when the report's counts are the only proof.
-- The full reading comes once, at the end of the whole build (section 8): one `reviewer` pass over the parts that touch sync, money, data loss, concurrency or security, against their contracts, then the one `/code-review`. Never a reviewer node per part.
-- A change a person can see gets one `tester` run per platform at the end, with pictures beside the design. No `tester` node before the build, for facts or baselines: facts for the plan come from scouts reading code.
-- Failed gate: send the findings back to the same node as its new contract. SendMessage keeps its context. Second failure: advisor. Third: you take the node.
+- The full reading comes once, at the end of the whole build (section 8): one `reviewer` pass over the parts that touch sync, money, data loss, concurrency or security, against their contracts, and the one `/code-review`. Never a reviewer node per part.
+- **Screens pass the design gate per group, not once at the end.** When a group of screens is built, one `tester` per platform that did not build it checks the running app against the design: look, words, every tap, transitions, dark, Arabic, small phone, largest text. Differences go back to the builder until none is left, the owner sees the pairs, and only then does the next group start. The builder's own pictures are never the result. No `tester` before the build: facts for the plan come from scouts reading code.
+- Failed gate: send the findings back to the same node as its new contract. SendMessage keeps its context. Second failure: change the approach. Third: you take the node.
 - Update the node's status in `GRAPH.md`.
 
 ## 7. Many items of the same shape
@@ -90,4 +95,4 @@ Twenty files to migrate or twenty-four languages to check is a fan-out, not a se
 
 ## 8. Finish
 
-When every node has passed its gate: one `reviewer` pass on the risky parts (section 6), the full tests once, the project's review once on the whole change, then one hand test per platform. Fix what they find in one pass; a fix gets its tests and its scenario in the hand test, not another review. Report what was built, what was not, what was not run and why, the open questions, and the run's cost from `/usage`.
+When every node has passed its gate, in this order: one `reviewer` pass on the risky parts (section 6) and the project's review once on the whole change; all their fixes in one batch, with one quick review of the batch when it touched more than words, colors or spacing; the latest base branch brought in; the full tests once; one hand test per platform, where only failed cases run again. Progress is the share of screens a checker passed, never the share built. Report what was built, what was not, what was not run and why, the open questions, and the run's cost from `/usage`.

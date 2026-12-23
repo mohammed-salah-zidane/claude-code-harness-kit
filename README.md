@@ -2,7 +2,7 @@
 
 **A Claude Code setup that takes a ticket from your tracker to a reviewed, tested pull request. One script installs it.**
 
-It holds four agents, five workflow skills, short global rules and tuned settings. They come from one developer's daily setup for an iOS and Android app, with everything specific to that app taken out. The installer adds only what you are missing and never overwrites a file you already have.
+It holds four agents, six workflow skills, guards and small commands, short global rules and tuned settings. They come from one developer's daily setup for an iOS and Android app, with everything specific to that app taken out. The installer adds only what you are missing and never overwrites a file you already have.
 
 [Quick start](#quick-start) · [How the workflow runs](#how-the-workflow-runs) · [What gets installed](#what-gets-installed) · [Fit it to your project](#fit-it-to-your-project) · [Why it works this way](#why-it-works-this-way) · [Evidence](#what-has-been-measured-and-what-has-not) · [Everything the original setup runs](#everything-the-original-setup-runs)
 
@@ -10,11 +10,15 @@ Made by Mohamed Salah ([mohammed-salah-zidane](https://github.com/mohammed-salah
 
 ## What you get
 
-- **One command per ticket.** `/ship-ticket ABC-123` checks that the ticket describes a real problem, builds every part, runs the tests once, runs one code review, hand tests on a simulator or emulator, and opens the pull request. A log in the repository lets a new session continue where the last one stopped.
+- **One command per ticket.** `/ship-ticket ABC-123` checks that the ticket describes a real problem, builds every part, runs one code review, fixes what it finds in one batch, runs the tests once, hand tests on a simulator or emulator, and opens the pull request. A log in the repository lets a new session continue where the last one stopped.
 - **Your tracker.** Jira, Linear, GitHub Issues, GitLab, another tracker, or a plain `TICKETS.md` file in the repository.
 - **Your design tool.** `/ship-design` reads values from Figma, Pencil, a design made in Claude, an HTML prototype or an export. It does not measure values off a screenshot.
 - **Large tasks split with control.** `/graph` gives each separable part to a builder agent with a written contract and a closed list of files, then runs the checks once at the end.
-- **Less context carried per turn.** A 300k compact window, helpers that reply in 15 lines or fewer, `high` effort, and a stronger advisor model asked only at decision points.
+- **Design first.** A new feature or a visible change starts from its design. The `design-gate` skill says where values come from, who may say a screen matches, and what counts as progress.
+- **Nobody waits for the lead.** A builder that finishes gets its next brief from a queue folder at once, and its scratch folder is tidied by a script.
+- **One queue for heavy jobs.** Builds, suites and renders of every session wait their turn (`heavy`), so four sessions do not slow each other down.
+- **Rules a script enforces.** Hooks refuse a force push, a push to `main`, thrown-away work, edits to generated files, and reading key files.
+- **Less context carried per turn.** A 400k compact window, helpers that reply in 15 lines or fewer, `high` effort, and one second look at the plan of a big module by a stronger model.
 - **An install you can undo.** A dry run first, a backup before every write, and a list of what was added.
 
 ## Quick start
@@ -25,10 +29,10 @@ You need Claude Code, Python 3, and macOS or Linux.
 git clone https://github.com/mohammed-salah-zidane/claude-code-harness-kit
 cd claude-code-harness-kit
 ./install.sh --dry-run                       # print the plan; nothing changes
-./install.sh --model opus --advisor fable    # print the plan, ask, then install
+./install.sh --model opus                    # print the plan, ask, then install
 ```
 
-Use models your plan includes. The advisor must rank at or above the main model. Both flags set a value only when you have not set one yet.
+Use a model your plan includes. The flag sets a value only when you have not set one yet.
 
 Then:
 
@@ -54,10 +58,13 @@ Claude measures your current setup, so you get before and after numbers. It read
 
 ```bash
 cd claude-code-harness-kit
-mkdir -p ~/.claude/agents ~/.claude/skills ~/.claude/output-styles
+mkdir -p ~/.claude/agents ~/.claude/skills ~/.claude/output-styles ~/.claude/bin ~/.claude/hooks
 cp -n kit/agents/*.md ~/.claude/agents/
 cp -Rn kit/skills/* ~/.claude/skills/
 cp -n kit/output-styles/Concise.md ~/.claude/output-styles/
+cp -n kit/bin/* ~/.claude/bin/
+cp -n kit/hooks/*.py ~/.claude/hooks/
+cp -n templates/settings/clean-kinds.json ~/.claude/
 ```
 
 Then add the sections of `kit/global-CLAUDE.md` to `~/.claude/CLAUDE.md`, merge the keys of `templates/settings/global-settings.json` into `~/.claude/settings.json` (`templates/settings/README.md` explains each key), and add the deny rules of `templates/settings/project-settings.json` to each project's `.claude/settings.json`. Run `claude -p "/context"` before and after to see what changed.
@@ -67,18 +74,15 @@ Then add the sections of `kit/global-CLAUDE.md` to `~/.claude/CLAUDE.md`, merge 
 ```mermaid
 flowchart LR
   A[Ticket] --> B[Check the premise] --> C[Plan] --> D[Build every part]
-  D --> E[Test suites, once]
-  D --> F[One code review]
-  E --> G[Fixes, with their tests]
-  F --> G
-  G --> H[Hand test, each platform at once] --> I[Pull request] --> J[Review bot until clean, a quick review per round] --> J2[Suites and one hand test of the PR fixes] --> K[Merge, on your word]
+  D --> F[One code review] --> G[All fixes in one batch] --> B2[Latest base branch in]
+  B2 --> E[Full tests, once] --> H[Hand test, each platform at once] --> I[Pull request, opened ready] --> K[Merge]
 ```
 
 1. **Every task starts as a ticket.** `/ship-ticket` reads it with its comments, confirms the problem is real before changing any code, and writes the plan into a ship log in the repository. There is no separate plan document.
-2. **The whole ticket is built before anything is checked.** Then the test suites run once, and one `/code-review` at `high` starts while they run.
-3. **A fix gets only the check that proves it.** A fix made after the review and before the pull request is not reviewed again. Its tests are written with it, and its scenario joins the hand test. On the pull request, each round of review-bot fixes gets one quick review of those fixes only.
+2. **The whole ticket is built before anything is checked.** Then one `/code-review` at `high` reads the whole change, and everything it finds is fixed in one batch, with the tests.
+3. **Fixes are checked in one batch, by risk.** One quick review reads the whole batch. A batch of words, colors or spacing gets none, minor findings never start another round, and a second quick review runs only when the fixes touched money, sync, saved data or security. Then the latest base branch is merged in and the full tests run once, on the code that will be merged.
 4. **One hand test per platform, run at the same time.** A `tester` agent works through a written case list on a simulator or emulator and saves screenshots. It never fixes code.
-5. **The pull request goes out with its evidence.** An automated reviewer, if the project has one, is asked again after each round of fixes until it is clean; no suites and no hand test run between rounds. Then the suites run once and one hand test checks every fix made on the pull request. The skill never merges on its own: when you say to merge, the full suite runs once more on the merged tree first.
+5. **The pull request opens ready, with its evidence**: what and why, the changes, the hand test, the open gaps, the local runs. Nothing waits on a cloud run or a review bot; a project that wants a bot gets one round. It merges on your word, or by itself when the project's profile says so. The tests run a second time only when other work reached the base branch first.
 6. **State lives in files**: the ship log, the evidence folder, the run file. Compacting or clearing the conversation loses nothing.
 
 The other skills follow the same shape.
@@ -86,7 +90,7 @@ The other skills follow the same shape.
 | When you have | Run | What happens |
 |---|---|---|
 | A design | `/ship-design` | Reads the existing code, takes every value from the design source, plans all platforms together, builds, then compares the result on a device with an export from the source at the same size. |
-| A large task with separable parts | `/graph` | The lead writes a run file and asks the advisor about the plan. Each `builder` gets a contract and a closed list of files, and the lead checks each part at a light gate: its file list, its compile result, its shared values. One `reviewer` pass, the tests, the review and the hand test run once at the end. Only you can start it. |
+| A large task with separable parts | `/graph` | The lead writes a run file, and one fresh reviewer on the strongest model reads the plan once. Each `builder` gets a contract and a closed list of files and finds its next brief in a queue, and the lead checks each part at a light gate: its file list, its compile result, its shared values. One `reviewer` pass, the tests, the review and the hand test run once at the end. Only you can start it. |
 | A release | `/release-notes` | Keeps what a person would notice or the business depends on, and writes every locale folder that exists. |
 | A new or unfamiliar codebase | `/architecture` | Picks an architecture with you, or writes down the one the code already follows, as one contract file plus checks that print nothing while the code conforms. Only you can start it. |
 | A change to review | `/code-review high` | One pass in a fresh context, read as a senior reviewer would: bugs, business logic, the project's rules, maintainability and scale. Each finding is reported once, with `file:line` and how it fails. |
@@ -102,10 +106,16 @@ A correction becomes a memory note with its reason. A rule repeated often moves 
 | `skills/ship-design/` | Design to shipped code, with a guide per design source | `/ship-design` |
 | `skills/release-notes/` | Release notes per locale | `/release-notes` |
 | `skills/graph/` | A large task as a graph of subagents | Only when you type `/graph` |
+| `skills/design-gate/` | The rule for everything a person sees: where values come from, who may say a screen matches, what counts as progress | Before any screen is built, changed or checked |
+| `hooks/` | Two guards (`guard_shell.py`, `guard_files.py`), a session start page, the builder's queue and clean-up, a check that copies of this setup are the same, and their tests (`test_setup.py`) | By themselves, through `settings.json` |
+| `bin/heavy` | One queue for heavy jobs on the whole machine: two at a time, none below 10 GB of free disk | `heavy <command>` |
+| `bin/device` | The main simulators and emulators, and the ones made for one task | `device list`, `device new … --for <task>`, `device done <task>` |
+| `bin/clean`, `clean-kinds.json` | Sizes by kind, and deleting only the kinds you approved | `clean list`, `clean now` |
+| `bin/sync-setup` | Keeps several copies of the setup the same (your `~/.claude`, this kit, a team repository), keeps local parts local, and stops a private name on its way to a public copy | `sync-setup`, `sync-setup check` |
 | `skills/architecture/` | Choose or learn an architecture | Only when you type `/architecture` |
 | `output-styles/Concise.md` | Short replies that still keep every caveat and every piece of bad news | Every reply |
-| `CLAUDE.md` | Short global rules on writing, reviews, tests, subagents, speed, artifacts and the advisor, in a marked block | Every session |
-| `settings.json` | Only the keys you have not set: effort, compact window, workflow size, output style, a smaller skill listing budget once you have more than about 40 personal skills, a limit of three subagents at once, an approval prompt before any workflow, and the models you pass | Every session |
+| `CLAUDE.md` | Short global rules on writing, design first, the order of one task, reviews, tests, subagents, the second look, the machine, speed and artifacts, in a marked block | Every session |
+| `settings.json` | Only the keys you have not set: effort, compact window, workflow size, output style, a smaller skill listing budget once you have more than about 40 personal skills, a limit of three subagents at once, an approval prompt before any workflow, deny rules for key files, the hooks, and the model you pass. A hook you already have stays | Every session |
 
 The installer adds plugins only when you pass `--plugins`. It never adds MCP servers or skills by other authors.
 
@@ -128,7 +138,7 @@ The skills are installed once and serve every project. Each project keeps its ow
 
 - It prints its plan first. `--dry-run` stops there. Without `--yes`, it asks before applying.
 - It adds files you are missing. A file that differs from the kit's is left alone and marked KEEP, with the `diff` command to compare them.
-- It adds settings keys you have not set and never changes one you did. The skill listing budget is added only when you have more than about 40 personal skills. It warns about three settings that cost tokens: `ENABLE_TOOL_SEARCH=auto`, `CLAUDE_CODE_SUBAGENT_MODEL`, and a per-model `autoCompactWindow` that overrides the top-level one.
+- It adds settings keys you have not set and never changes one you did. The skill listing budget is added only when you have more than about 40 personal skills. It warns about four settings that cost tokens: `ENABLE_TOOL_SEARCH=auto`, `CLAUDE_CODE_SUBAGENT_MODEL`, `advisorModel`, and a per-model `autoCompactWindow` that overrides the top-level one.
 - It puts the global rules in a marked block at the end of your CLAUDE.md. If your file already has a section with the same heading, it leaves the file alone and asks you to merge by hand.
 - Before any write, it copies `settings.json` and `CLAUDE.md` into `~/.claude/backups/harness-kit-<time>/`, with `ADDED.txt` (every file it added) and `RESTORE.md` (how to undo).
 - Run it a second time and it prints "Nothing to add or update".
@@ -148,9 +158,9 @@ The skills are installed once and serve every project. Each project keeps its ow
 
 ## Where it comes from
 
-Since I started coding with AI, I have kept changing my setup, looking for the one that gives me the quality I want. Plain chat first. Then agents that edit the code. Then Spec Kit to write specs before code. Then Superpowers for planning, with UI skills on top for design. Now a graph of agents with an advisor. Each step fixed something the one before could not.
+Since I started coding with AI, I have kept changing my setup, looking for the one that gives me the quality I want. Plain chat first. Then agents that edit the code. Then Spec Kit to write specs before code. Then Superpowers for planning, with UI skills on top for design. Now a graph of agents, with scripts for the rules that must hold. Each step fixed something the one before could not.
 
-Newer models do much of what those layers did, and every layer costs tokens. So this kit keeps only what still earns its place on my own projects: a ticket instead of a plan file, a few agents with written briefs, an advisor at the decision points, and one review per change. I plan my work as tickets, the way I worked every day before AI, and the ship-ticket skill takes each one through the same flow.
+Newer models do much of what those layers did, and every layer costs tokens. So this kit keeps only what still earns its place on my own projects: a ticket instead of a plan file, a few agents with written briefs, one second look at the plan of a big module, and one review per change. I plan my work as tickets, the way I worked every day before AI, and the ship-ticket skill takes each one through the same flow.
 
 The kit comes from one rebuild in November 2026 and has been kept in step with that setup since. The numbers behind each choice are summarised below; the logs themselves stay private.
 
@@ -164,7 +174,7 @@ The kit comes from one rebuild in November 2026 and has been kept in step with t
 
 **3. Keep the tools you use.** Let the logs decide: a plugin, skill or agent with no use goes. That machine's transcripts went back seven weeks; in them, 86 of 120 personal skills had never run, and nothing that did run needed them. A plugin that injects text into every session through hooks changes every reply, whether you wanted it that turn or not. Connect an MCP server only in the project that needs it, and prefer a command-line tool where one exists, because it adds nothing to the start-up prompt.
 
-**4. Match the model and the effort to the job.** The strongest model at the highest effort on every turn was one of the measured costs. The setup now runs a strong main model at `high` effort, with the strongest model as advisor.
+**4. Match the model and the effort to the job.** The strongest model at the highest effort on every turn was one of the measured costs. The setup now runs a strong main model at `high` effort and uses the strongest one once per big module.
 
 **5. Every step re-reads the whole conversation, so send reads together.** On one ticket, 260 of the lead's 647 steps held a single read command, each at about 177k cached tokens. Several files and searches in one step cost one step. On the next seven tickets the share was 20% to 36%; the lead model changed the same day, so the rule is not the only difference.
 
@@ -172,7 +182,7 @@ The kit comes from one rebuild in November 2026 and has been kept in step with t
 
 ### Quality
 
-**7. One review per diff.** One `/code-review` at `high`, in a fresh context, read as a senior reviewer would: bugs, business logic, the product's key paths, the project's architecture and rules, maintainability and scale. Each finding is reported once. A diff that has not changed is not reviewed again, and neither is a fix made after the review: its tests and the hand test check it. An earlier version of this kit wrapped three passes in a `/review` command; the setup it comes from dropped the wrapper on 26 November 2026 and kept the one pass.
+**7. One review per diff.** One `/code-review` at `high`, in a fresh context, read as a senior reviewer would: bugs, business logic, the product's key paths, the project's architecture and rules, maintainability and scale. Each finding is reported once. A diff that has not changed is not reviewed again. Its fixes are made in one batch, and one quick review reads that batch. An earlier version of this kit wrapped three passes in a `/review` command; the setup it comes from dropped the wrapper on 26 November 2026 and kept the one pass.
 
 **8. Claim only what you ran.** A bug is confirmed from the code: the path a person takes to it, with `file:line`. Its test is written to fail on today's code and runs once, with the rest. A change a person can see is hand tested on a device, with screenshots kept. Anything not run is written "not run", with the reason.
 
@@ -186,11 +196,11 @@ The kit comes from one rebuild in November 2026 and has been kept in step with t
 
 **12. Use a subagent for parallel work, to keep the main context small, or for a check by someone who did not write the code.** It will not give a better answer than the main session would. A single helper gets a short contract (goal, files to read, files it may change, exit checks, a reply of at most 15 lines), its own model and turn limit, and its result is checked before anything is built on it. Several helpers on one task run as `/graph`, where each node gets a fuller eight-line contract. Hand tests on two platforms go to two testers at the same time; they never share a device.
 
-**13. Ask the stronger model at the decision points only.** The advisor is worth a call on the plan, when a fix has failed twice, and before saying a long task is done. Each call re-reads the whole conversation.
+**13. One second look, before a big module.** A fresh reviewer on the strongest model reads only the plan and the list of designs and answers in ten lines: what is missing, what is in the wrong order, what will be built twice. The lead writes down what it found, so that after three modules you can see whether it earns its place. Until December 2026 this was the built-in advisor, called at three points; each call re-reads the whole conversation, and it was dropped on 23 December.
 
 **14. A procedure you repeat becomes a skill with phases, gates and a log.** Each phase names the proof it needs. The log is ticked after each phase, so a new session, or the same one after a compaction, continues without repeating work. Lessons from earlier runs live in a reference file with one heading per lesson, and only the matching ones are read. After a compaction a skill keeps only its first 5,000 tokens, so the rules go at the top. A skill that outgrows that keeps its flow, rules and stop conditions in the main file and moves each group of phases to a file of its own, read when that phase starts.
 
-**15. Use the waits.** A build, a test suite and a helper each leave the lead idle. The review starts while the suites run, the devices are made ready while the fixes' tests run, and each platform's hand test runs at the same time. Every check still runs once, on the same code.
+**15. Use the waits, and let nobody wait for the lead.** A build, a test suite and a helper each leave the lead idle: the devices are made ready while the tests run, and each platform's hand test runs at the same time. In a graph run the lead keeps two briefs ahead in each builder's queue folder, and a hook hands over the next one. The tests run after the review's fixes, not beside the review: a suite that ran before the fixes has to run again.
 
 **16. Never wait for a person while other work remains.** A question is written down, everything that does not depend on it is finished, and the questions go out once, each with a recommended answer. On one release-size task, 464 minutes went to waiting for answers. This does not pass an approval the owner keeps: it means the rest is done when the answer comes.
 
@@ -216,7 +226,8 @@ The kit comes from one rebuild in November 2026 and has been kept in step with t
 | Use counts in [Everything the original setup runs](#everything-the-original-setup-runs) | Counted with `usage-count.py` over 7 November to 7 December 2026. |
 | `memory-check.py` | Run on the original setup's memory folder: 536 notes, a 160-line index with 30 lines over 150 characters, 12 notes no index listed, no dead links. |
 | Wall-clock saving of the new flow | Not measured: there is no like-for-like pair of tickets. |
-| Lower cost on long runs from the 300k compact window, short helper replies and `high` effort | Not measured yet. It is expected from where the cost was; the next large task will show it. |
+| The changes of 23 December 2026: the queue for heavy jobs, the builder's queue folder, the guards, cleaning by script, review before the tests, fixes in one batch | Each script has tests that pass (`kit/hooks/test_setup.py`). The time they save is not measured yet. Two heavy jobs at a time is a starting number. |
+| Lower cost on long runs from the compact window, short helper replies and `high` effort | Not measured yet. It is expected from where the cost was; the next large task will show it. |
 | The four agents and the four scripts | Installed on that machine. The agents pass `claude plugin validate`, and the scripts run there. |
 | `/ship-ticket`, `/ship-design` and `/release-notes` | The private versions ran 107, 9 and 7 times in that month. These versions, rewritten to read a project profile and to work with any tracker and any design source, have not yet run end to end. The device helper is the live one. |
 | `/graph`, `/architecture` and the setup prompt | Written and checked, not yet run end to end. A fresh Claude session reviewed the setup prompt, and its findings were fixed. |
@@ -252,7 +263,9 @@ This is the whole setup the kit comes from, global and per project, with the one
 | `/ship-ticket` | One ticket in, one proven pull request out | Installed once for every project; each project keeps a profile it writes with you on the first run. Works with Jira, Linear, GitHub Issues, GitLab, another tracker or a ticket file (`references/trackers.md`). | 107 |
 | `/ship-design` | A design becomes shipped code on every platform | Reads values through the design source's own reader (Figma, Pencil, a design artifact made in Claude, a prototype, an export), never from a screenshot (`references/design-sources.md`). | 9 |
 | `/release-notes` | Release notes for every locale | Keeps only what a person would notice or the business depends on, and writes every locale folder that exists. | 7, the private version |
-| `/graph` | A large task as a graph of subagents | Only you start it. Each node gets a light gate; the reviewer, tests, review and hand test run once at the end. | 2 |
+| `/graph` | A large task as a graph of subagents | Only you start it. Each node gets a light gate; the reviewer, the review, tests and hand test run once at the end. | 2 |
+| `design-gate` | The rule for everything a person sees | Added on 23 December 2026. A screen counts as done when somebody who did not build it passed it in the running app. | – |
+| Hooks, `heavy`, `device`, `clean`, `sync-setup` | Guards, the queue for heavy jobs, devices, cleaning, copies of the setup kept the same | Added on 23 December 2026. | – |
 | `/architecture` | Chooses or learns a project's architecture | Writes one contract file and checks that print nothing while the code conforms. | 0 |
 | `builder`, `tester`, `scout`, `reviewer` | The four subagents | Each names its own model and replies in at most 15 lines; the tester never fixes code. | 243, 201, 75, 28 |
 | `Concise` output style | Short replies | Fewer words, never fewer caveats: bad news and what was not verified stay. | – |
@@ -390,7 +403,9 @@ Twelve of these had no run in the window (the rows with 0). They stay installed 
 | Subagent, helper | A second Claude that Claude Code starts inside your session, with its own fresh context. It does one job and returns a short reply. |
 | Contract | The written brief a subagent gets: its goal, what to read, which files it may change, the checks that prove it is done, and how long its reply may be. |
 | Graph run (`/graph`) | One large task split into subagents, called nodes, each with a contract. The lead session checks each node's result at a gate before building on it. |
-| Advisor | A stronger model that Claude Code consults at decision points, set with `advisorModel`. |
+| Advisor | A stronger model that Claude Code can consult during a session, set with `advisorModel`. This kit does not use it. |
+| Second look | One reading of a big module's plan by a fresh reviewer on the strongest model, before the first builder starts. |
+| Hook | A script Claude Code runs by itself at a fixed moment, such as before a command. It can refuse the command. |
 | Compact window | The context size at which Claude Code summarises the conversation to make room. |
 | Profile | A small file in a project that tells an installed skill how that project works: its tracker, branches, commands and platforms. |
 | Hand test | A person-style test of a change on a simulator, emulator or browser, with screenshots kept as evidence. |

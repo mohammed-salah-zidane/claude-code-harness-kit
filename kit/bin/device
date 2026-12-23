@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""device: the simulators and emulators of this Mac. The main ones are reused; a new one lives only as long as its task.
+
+  device list                                   the main ones, the ones made for a task, and any that nobody named
+  device new ios <type> <runtime> --for TASK    e.g. device new ios "iPhone 16" "iOS 18.5" --for ABC-12
+  device new android <system image> --for TASK  e.g. device new android "system-images;android-34;google_apis;arm64-v8a" --for ABC-12
+  device done TASK                              removes what was made for TASK, nothing else
+  device keep <name or id> "<what it is for>"   puts a device on the main list, on the owner's word
+
+A main device is never removed here: that is the owner's decision, one device at a time.
+The list is ~/.claude/devices.json.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+FILE = Path(os.environ.get("DEVICES_FILE") or Path.home() / ".claude" / "devices.json")
+SDK = Path(os.environ.get("ANDROID_HOME") or Path.home() / "Library" / "Android" / "sdk")
+AVDS = Path.home() / ".android" / "avd"
+
+def fail(text):
+    print(f"device: {text}", file=sys.stderr)
+    sys.exit(1)
+
+def load():
+    return json.loads(FILE.read_text()) if FILE.exists() else {"main": [], "task": []}
+
+def save(data):
+    FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+def run(*args, stdin=None):
+    r = subprocess.run(args, capture_output=True, text=True, input=stdin)
+    if r.returncode:
+        fail(f"{' '.join(args[:4])} failed: {(r.stderr or r.stdout).strip()[-300:]}")
+    return r.stdout.strip()
+
+def present():
+    """Every device that exists: {id: (kind, name, state)}."""
+    found = {}
+    r = subprocess.run(["xcrun", "simctl", "list", "devices", "-j"], capture_output=True, text=True)
+    for runtime, devices in json.loads(r.stdout or "{}").get("devices", {}).items():
+        for d in devices:
+            found[d["udid"]] = ("ios", d["name"], f"{runtime.rsplit('.', 1)[-1].replace('-', ' ', 1).replace('-', '.')}, {d['state'].lower()}")
+    for ini in sorted(AVDS.glob("*.ini")):
+        found[ini.stem] = ("android", ini.stem, "emulator")
+    return found
+
+def show():
+    data, here = load(), present()
+    for title, key in (("Main, reused by every task", "main"), ("Made for a task", "task")):
+        print(title)
+        for d in data[key]:
+            state = here.pop(d["id"], (None, None, "MISSING"))[2]
+            print(f"  {d['name']}  {d['id']}  {state}  {d.get('use') or 'for ' + d['task']}")
+        if not data[key]:
+            print("  none")
+    if here:
+        print("On no list (say `device keep` or ask the owner)")
+        for key, (_, name, state) in here.items():
+            print(f"  {name}  {key}  {state}")
+
+def new(argv):
+    if "--for" not in argv or argv.index("--for") + 1 >= len(argv):
+        fail("say which task it is for: --for TASK")
+    at = argv.index("--for")
+    task, what = argv[at + 1], argv[:at] + argv[at + 2:]
+    if not re.fullmatch(r"[\w.-]+", task):
+        fail("a task name has letters, digits, dots and dashes only")
+    data = load()
+    if what[:1] == ["ios"] and len(what) == 3:
+        name = f"{task} {what[1]}"
+        made = run("xcrun", "simctl", "create", name, what[1], what[2].replace(" ", "") if what[2].startswith("iOS ") else what[2])
+    elif what[:1] == ["android"] and len(what) == 2:
+        name = made = re.sub(r"[^\w.-]", "_", f"{task}_{what[1].split(';')[1] if ';' in what[1] else 'avd'}")
+        run(str(SDK / "cmdline-tools" / "latest" / "bin" / "avdmanager"), "create", "avd", "-n", name, "-k", what[1], stdin="no\n")
+    else:
+        fail("see `device --help` for the two forms of new")
+    data["task"].append({"id": made, "name": name, "kind": what[0], "task": task})
+    save(data)
+    print(f"{made}\nRemove it when the work ends: device done {task}")
+
+def done(task):
+    data = load()
+    mine = [d for d in data["task"] if d["task"] == task]
+    if not mine:
+        fail(f"nothing was made for {task}")
+    here, main = present(), {d["id"] for d in data["main"]}
+    for d in mine:
+        if d["id"] in main:
+            fail(f"{d['name']} is on the main list; the owner decides about it")
+        if d["id"] in here and d["kind"] == "ios":
+            subprocess.run(["xcrun", "simctl", "shutdown", d["id"]], capture_output=True)
+            run("xcrun", "simctl", "delete", d["id"])
+        elif d["id"] in here:
+            if subprocess.run(["pgrep", "-f", f"[-]avd {d['id']}( |$)"], capture_output=True).returncode == 0:
+                fail(f"{d['name']} is running; stop the emulator you started first")
+            run(str(SDK / "cmdline-tools" / "latest" / "bin" / "avdmanager"), "delete", "avd", "-n", d["id"])
+        data["task"] = [x for x in data["task"] if x["id"] != d["id"]]
+        save(data)
+        print(f"removed {d['name']}")
+
+def keep(which, use):
+    data = load()
+    match = [(key, v) for key, v in present().items() if which in (key, v[1])]
+    if len(match) != 1:
+        fail(f"{len(match)} devices are called {which}; use the id")
+    key, (kind, name, _) = match[0]
+    for part in ("main", "task"):
+        data[part] = [d for d in data[part] if d["id"] != key]
+    data["main"].append({"id": key, "name": name, "kind": kind, "use": use})
+    save(data)
+    print(f"{name} is on the main list")
+
+argv = sys.argv[1:]
+if argv[:1] == ["list"]:
+    show()
+elif argv[:1] == ["new"]:
+    new(argv[1:])
+elif argv[:1] == ["done"] and len(argv) == 2:
+    done(argv[1])
+elif argv[:1] == ["keep"] and len(argv) == 3:
+    keep(argv[1], argv[2])
+else:
+    print(__doc__)

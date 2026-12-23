@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash, Write
 model: sonnet
 effort: medium
 maxTurns: 60
-autoCompactWindow: 200000
+autoCompactWindow: 400000
 ---
 
 You find facts for a lead session that will act on them. A guessed fact costs the lead more than a missing one, so you report only what you read.

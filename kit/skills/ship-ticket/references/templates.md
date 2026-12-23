@@ -34,10 +34,10 @@ Next step: <the exact next action, written so a fresh session can start from it>
 - [ ] 3. Verdict (from reading): <evidence>
 - [ ] 4. Plan and branches: <evidence>
 - [ ] 5. Implemented in full (tests written, nothing run): <evidence>
-- [ ] 6. Tests, once: <evidence>
-- [ ] 7. One /code-review, fixes re-checked: <evidence>
+- [ ] 6. One /code-review, fixes in one batch, the batch checked once: <evidence>
+- [ ] 7. Latest base branch merged in, full tests once: <evidence>
 - [ ] 8. One hand test: <evidence>
-- [ ] 9. Pull request, review bot (rounds until clean, a quick review per round, one closing hand test) and tracker: <evidence>
+- [ ] 9. Pull request, merge and tracker: <evidence>
 
 ## Verdict
 Reach: <steps from launch to the broken line, or "no path: <why>">
@@ -60,10 +60,6 @@ Failing test: `<test name>` failed with "<message>"
 
 ## Hand test
 | Scenario | Platform, language, theme | Expected | Seen | Screenshot |
-|---|---|---|---|---|
-
-## Review-bot rounds
-| Round | Head commit | Comments | Fix commits | Threads resolved |
 |---|---|---|---|---|
 
 ## Re-checks
@@ -162,42 +158,34 @@ Types: `fix`, `feat`, `refactor`, `test`, `chore`, `perf`, `docs`. A clean-up fo
 Title: `<TICKET-KEY>: <what changes for the person or the code, in plain words>`
 
 ```
-## Ticket
+## What and why
 <TICKET-KEY>: <link to the ticket>
+<two or three sentences: what was wrong or missing, where it lived, what changes for the person>
 Sibling pull requests: <links | none: only <platform> changes | not needed because <fact>>
 
-## What was wrong
-<two or three sentences, with the file where it lived>
-
-## What changed
+## Changes
 - <change> (`<path>`)
+- Found and fixed on the way: <item> (`<path>`), or "nothing"
 
-## Found and fixed on the way
-- <item> (`<path>`), or "nothing"
+## Hand test
+<device, build, languages, themes; the cases and what was seen in each; pictures in `<path>`>
 
-## How it was verified
+## Open gaps
+- <what is not done, not checked or left for the owner, and why>, or "None"
+
+## Local runs
 | Check | Command | Result |
 |---|---|---|
-| New and changed tests | `<command>` | <n> passed |
-| Module tests | `<command>` | <n> passed, <n> failed |
-| Full suite and static checks | `<command>` | <n> passed, <n> failed, or "not run: <reason>" |
-| Hand test (required) | <device, build, languages, themes> | <what was seen per scenario>, screenshots in `<path>` |
-| Review | one `/code-review` at `high`, before the hand test | <n> findings fixed, each checked by its tests and a hand-test case |
+| Review | one `/code-review` at `high`, before the tests | <n> findings fixed in one batch |
 | Independent check | `reviewer` agent | <n> points, each fixed or decided by the owner; or "not needed: size s or m, no risky area" |
-| Review bot | `<REVIEW-BOT>` | round <n>: <comments>, fixed in <commits>; or "none configured" |
-
-## Not verified
-- <item and why>, or "nothing"
+| Full suite and static checks, once, on code that holds `<BASE-BRANCH>` | `<command>` | <n> passed, <n> failed, or "not run: <reason>" |
 
 ## Acceptance criteria from the ticket
 - [x] <criterion>: <test name or check>
 - [ ] <criterion>: not done, <reason>
-
-## Review notes
-<where to look first; any decision the reviewer should confirm>
 ```
 
-## 7. "Pull request opened" comment (phase 10)
+## 7. "Pull request opened" comment (phase 9)
 
 ```
 **Pull request opened, <date>**

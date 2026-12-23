@@ -22,7 +22,7 @@ Use these facts to decide what matters. The numbers are from that machine.
 3. The skill listing is capped at a share of the context window, 1% by default. Removing skills does not shrink the listing until the total is under the cap. It does give the remaining skills their full descriptions. `skillListingBudgetFraction` lowers the cap, and the least-used skills lose their descriptions first.
 4. `ENABLE_TOOL_SEARCH=auto` is a trap. With few MCP servers connected it stops deferring tools and loads every tool definition up front, 118k tokens in one measured run. Leave the variable unset; deferring is the default.
 5. A skill invoked in a session keeps only its first 5,000 tokens after a compaction. A long skill keeps its rules at the top and its detail in a `references/` folder.
-6. Each advisor call re-reads the whole conversation, uncached. An advisor must rank at or above the main model.
+6. Each call to the built-in advisor re-reads the whole conversation, uncached. The original dropped it on 23 December 2026: one fresh `reviewer` on the strongest model reads only the plan of a big module, once.
 7. `skillOverrides` does not affect plugin skills. A plugin whose hooks inject text into every session can only be stopped by uninstalling it. If one of its skills is worth keeping, keep it as a personal copy, and respect its licence.
 8. Anthropic's own guidance now lists these as habits to drop: emphasis in capitals, "don't be lazy" lines, "think hard", using a subagent to get a better answer, describing the architecture in CLAUDE.md. A rule that can never bend belongs in a hook or a permission deny rule, not in prose.
 9. There, the always-on memory index was the largest single item at start-up (about 7.7k tokens), ahead of the skill listing (5k) and MCP server instructions (3.4k).
@@ -89,8 +89,8 @@ Put each finding in the plan with what you would do. These are the defaults that
 
 Also put these decisions in the plan, each with your recommendation:
 
-1. **Main model, advisor and effort.** Ask me which models my plan includes; the `/model` picker lists them. The pairing the original used was a strong main model with the strongest model as advisor, at effort `high`. A cheaper pairing is a mid model as main with a strong advisor. `xhigh` on every model was one of the costs there; each current model's own default is `medium`.
-2. **Compact window.** The original chose 300k for the main session and 200k for helpers, instead of about 967k.
+1. **Main model and effort.** Ask me which models my plan includes; the `/model` picker lists them. The original uses a strong main model at effort `high`, and the strongest model for one second look at the plan of a big module. `xhigh` on every model was one of the costs there; each current model's own default is `medium`.
+2. **Compact window.** The original now uses 400k for the main session and for helpers, instead of about 967k. It ran 300k and 200k until December 2026; helpers with long builds compacted too often.
 3. **Subagents.** Whether to lift any existing ban and use the rule in step 6.
 4. **Workflows.** The original put the `Workflow` tool on "ask", so that it never starts without a yes.
 5. **Output style.** Whether to install the Concise style from step 4.
@@ -138,6 +138,8 @@ What it installs:
 
 - `kit/agents/`: `scout`, `builder`, `reviewer` and `tester`. They use the model aliases `sonnet` and `opus`. If my plan lacks one, set the nearest model I have. `scout` and `reviewer` are read-only by instruction, not by tool: they keep Bash for `git diff` and searches.
 - `kit/skills/graph/` and `kit/skills/architecture/`. Both set `disable-model-invocation: true`, so they cost nothing until I start them with `/graph` or `/architecture`. Step 6 uses `/architecture`.
+- `kit/skills/design-gate/`: the rule for everything a person sees. `/graph`, `/ship-ticket` and `/ship-design` point at it.
+- `kit/hooks/` and `kit/bin/`: the guards, the session start page, the builder's queue, and the commands `heavy`, `device`, `clean` and `sync-setup`. `templates/settings/README.md` says what each hook does. With `--no-settings` they are copied but not switched on: step 4 does that.
 - `kit/skills/ship-ticket/`, `ship-design/` and `release-notes/`, once for every project. Step 6 says how each project gets its profile.
 - The sections of `kit/global-CLAUDE.md`, in a marked block at the end of my `~/.claude/CLAUDE.md`.
 - `kit/output-styles/Concise.md`. It is used only if `outputStyle` names it.
@@ -149,7 +151,7 @@ For every project I work in:
 **Rules in CLAUDE.md.** Where a project has a rule of this kind, replace it. Where it has none, the global file already covers it; add nothing.
 
 - In place of a subagent ban: **Subagents under control.** Work inline by default. One subagent is fine for a check by someone who did not write the code (`reviewer`), a device or browser hand test (`tester`) or a wide read-only search (`scout`). A task split across several subagents runs as `/graph`, started by the owner. A workflow runs only when the owner asks for one in their own words.
-- In place of a review rule: **One review per diff: `/code-review` at `high`, nothing else.** One pass, read as a senior reviewer would, checks bugs, business logic, the product's key paths, the project's own list (such as concurrency and lifecycle, data loss, security and privacy, error handling and what the user sees, localization, design system, accessibility, performance, tests), maintainability and scale. Findings by severity with `file:line` and a failure scenario, each reported once. A fix made after the review and before the pull request is not reviewed again: its tests and the hand test check it. On the pull request, each round of review-bot or comment fixes gets one quick `/code-review high` on those fixes and the code they touch; commit, push and request the bot again until it is clean, with no suites or hand test inside that loop; then the suites run once and one hand test checks every fix made on the pull request, before the merge. When the bot's quota is not available, skip it without asking: one focused `/code-review high` of the changes not yet reviewed takes its place, then the suites and the hand test run once.
+- In place of a review rule: **One review per diff: `/code-review` at `high`, nothing else.** One pass, read as a senior reviewer would, checks bugs, business logic, the product's key paths, the project's own list (such as concurrency and lifecycle, data loss, security and privacy, error handling and what the user sees, localization, design system, accessibility, performance, tests), maintainability and scale. Findings by severity with `file:line` and a failure scenario, each reported once. All its fixes are made in one batch, with their tests; then one quick `/code-review high` reads the batch and the code it touches. A batch that changes only words, colors or spacing gets none, minor findings never start another round, and a second one runs only when the fixes touched money, sync, saved data or security. Then the latest base branch is merged in, the full tests run once, and one hand test follows, where only failed cases run again. Nothing waits on a cloud run or a review bot.
 - In place of "don't be lazy": **Deliver every requested part.** Each part of a request is built in full, or named as not done with the reason. Never drop a part because it looks derivable, covered elsewhere, risky or out of scope: explain the concern and ask. Write tests for what you build.
 
 **Sections to add where they fit:**
@@ -234,8 +236,8 @@ In plain sentences, short:
 ## How I work with this setup afterwards
 
 - A code review, in any wording, is one `/code-review` at `high`, once per diff.
-- A large task with separable parts is a `/graph` run that I start: a run file first, the advisor on the plan, each node with the eight-line contract, a light gate after every node, then one reviewer pass, the tests, the review and the hand test once at the end.
+- A large task with separable parts is a `/graph` run that I start: a run file first, one second look at the plan by a fresh reviewer on the strongest model, each node with the eight-line contract, a light gate after every node, then one reviewer pass, the review, its fixes in one batch, the tests and the hand test once at the end.
 - One helper is fine without a graph: a `reviewer` for a second opinion, a `tester` for a device, a `scout` for a wide search.
-- The advisor is called on the plan, on a second failed attempt, and before saying done. Not on routine steps.
+- The built-in advisor is never consulted. When a fix has failed twice, change the approach or ask me.
 - I clear the conversation between unrelated tasks, and compact with a focus at a part boundary.
 - After a long run I read `/usage` to see what the agents cost, and `/context` after any change to the setup.

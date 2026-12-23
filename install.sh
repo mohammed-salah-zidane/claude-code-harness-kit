@@ -3,14 +3,13 @@
 #
 #   ./install.sh --dry-run                 show the plan, change nothing
 #   ./install.sh                           show the plan, ask, then install
-#   ./install.sh --model opus --advisor fable --plugins core
+#   ./install.sh --model opus --plugins core
 #
 # Options
 #   --target DIR       install into DIR instead of ~/.claude (use a scratch folder to try it)
 #   --dry-run          print the plan and stop
 #   --yes              do not ask before applying the plan
 #   --model NAME       set "model" in settings.json when it is not set yet
-#   --advisor NAME     set "advisorModel" when it is not set yet (at or above the main model)
 #   --plugins SET      none (default), core, all, or a comma list such as swift-lsp,atlassian
 #   --no-settings      leave settings.json alone
 #   --no-claude-md     leave CLAUDE.md alone
@@ -25,9 +24,9 @@ set -euo pipefail
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET="$HOME/.claude"
 CLAUDE_JSON="$HOME/.claude.json"
-DRY=0 YES=0 MODEL="" ADVISOR="" PLUGINS="none" DO_SETTINGS=1 DO_CLAUDEMD=1
+DRY=0 YES=0 MODEL="" PLUGINS="none" DO_SETTINGS=1 DO_CLAUDEMD=1
 
-usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -35,7 +34,6 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY=1; shift ;;
     --yes) YES=1; shift ;;
     --model) MODEL="${2:?--model needs a name}"; shift 2 ;;
-    --advisor) ADVISOR="${2:?--advisor needs a name}"; shift 2 ;;
     --plugins) PLUGINS="${2:?--plugins needs none, core, all or a list}"; shift 2 ;;
     --no-settings) DO_SETTINGS=0; shift ;;
     --no-claude-md) DO_CLAUDEMD=0; shift ;;
@@ -98,6 +96,11 @@ EOF
 for f in "$KIT"/kit/agents/*.md; do
   plan_item "$f" "$TARGET/agents/$(basename "$f")" "agents/$(basename "$f")"
 done
+for f in "$KIT"/kit/bin/* "$KIT"/kit/hooks/*.py; do
+  label="$(basename "$(dirname "$f")")/$(basename "$f")"
+  plan_item "$f" "$TARGET/$label" "$label"
+done
+plan_item "$KIT/templates/settings/clean-kinds.json" "$TARGET/clean-kinds.json" "clean-kinds.json (what clean may delete; nothing is approved yet)"
 plan_item "$KIT/kit/output-styles/Concise.md" "$TARGET/output-styles/Concise.md" "output-styles/Concise.md"
 for d in "$KIT"/kit/skills/*/; do
   name="$(basename "$d")"
@@ -141,10 +144,13 @@ fi
 # settings.json: add missing keys only.
 SETTINGS="$TARGET/settings.json"
 merge_settings() { # mode: plan | apply
-  python3 - "$KIT/templates/settings/global-settings.json" "$SETTINGS" "$MODEL" "$ADVISOR" "$1" "$SKILL_COUNT" <<'EOF'
+  python3 - "$KIT/templates/settings/global-settings.json" "$SETTINGS" "$MODEL" "$TARGET" "$1" "$SKILL_COUNT" <<'EOF'
 import json, os, sys
-tpl_path, dst, model, advisor, mode, skill_count = sys.argv[1:7]
-tpl = json.load(open(tpl_path))
+tpl_path, dst, model, target, mode, skill_count = sys.argv[1:7]
+text = open(tpl_path).read()
+if os.path.abspath(target) != os.path.expanduser("~/.claude"):
+    text = text.replace("~/.claude/hooks/", os.path.abspath(target) + "/hooks/")
+tpl = json.loads(text)
 if os.path.exists(dst):
     try:
         cur = json.load(open(dst))
@@ -155,15 +161,24 @@ else:
 lines, changed = [], False
 def note(s): lines.append(s)
 for key, value in tpl.items():
-    if key in ("model", "advisorModel"):
-        want = model if key == "model" else advisor
+    if key == "model":
         if key in cur:
-            if want and cur[key] != want:
-                note(f"kept     settings {key} = {cur[key]!r} (you asked for {want!r}; change it yourself if you mean it)")
-        elif want:
-            cur[key] = want; changed = True; note(f"add      settings {key} = {want!r}")
+            if model and cur[key] != model:
+                note(f"kept     settings model = {cur[key]!r} (you asked for {model!r}; change it yourself if you mean it)")
+        elif model:
+            cur[key] = model; changed = True; note(f"add      settings model = {model!r}")
         else:
-            note(f"note     settings {key} is not set: pass --{'model' if key == 'model' else 'advisor'} to set it")
+            note("note     settings model is not set: pass --model to set it")
+    elif key == "hooks":
+        hooks = cur.setdefault("hooks", {})
+        for event, groups in value.items():
+            have = hooks.setdefault(event, [])
+            known = {h.get("command") for g in have for h in g.get("hooks", [])}
+            for group in groups:
+                for h in group["hooks"]:
+                    if h["command"] not in known:
+                        have.append({**({"matcher": group["matcher"]} if "matcher" in group else {}), "hooks": [h]})
+                        changed = True; note(f"add      settings hooks.{event}: {os.path.basename(h['command'])}")
     elif key == "env":
         env = cur.setdefault("env", {})
         for k, v in value.items():
@@ -186,6 +201,8 @@ for key, value in tpl.items():
         note(f"kept     settings {key} = {cur[key]!r} (kit: {value!r})")
 if cur.get("env", {}).get("ENABLE_TOOL_SEARCH") == "auto":
     note("WARN     env.ENABLE_TOOL_SEARCH=auto loads every MCP tool definition up front when few servers are connected; remove it")
+if "advisorModel" in cur:
+    note(f"WARN     settings advisorModel = {cur['advisorModel']!r}: the kit's rules never consult the advisor (each call re-reads the whole conversation); remove it if you agree")
 if "CLAUDE_CODE_SUBAGENT_MODEL" in cur.get("env", {}):
     note("WARN     env.CLAUDE_CODE_SUBAGENT_MODEL also lowers the model of /code-review's reviewers")
 top = cur.get("autoCompactWindow")
@@ -263,6 +280,7 @@ for i in "${!COPY_SRC[@]}"; do
   cp -R "${COPY_SRC[$i]}" "${COPY_DST[$i]}"
   echo "${COPY_DST[$i]}" >> "$BACKUP/ADDED.txt"
 done
+chmod +x "$TARGET"/bin/* "$TARGET"/hooks/*.py 2>/dev/null || true
 find "$TARGET/skills" -path '*/scripts/*' \( -name '*.py' -o -name '*.sh' \) -exec chmod +x {} + 2>/dev/null || true
 
 case "$CLAUDEMD_ACTION" in

@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""clean: tidies the disk by kind. It deletes only kinds the owner approved, and never a device, a cache a build needs,
+a picture that proves something, or anything under "never" in the list.
+
+  clean list                    every kind: its size, how many, approved or not
+  clean now [kind ...]          deletes the approved kinds (all of them, or the ones named) and prints what went
+  clean approve <kind> ...      on the owner's word
+  clean builder <folder>        after a builder: stops what it started, deletes its own build output, shortens its logs
+
+The kinds are in ~/.claude/clean-kinds.json: name, what it is, globs, older_days, keep_newest, approved.
+"""
+import glob
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HOME = Path.home()
+FILE = Path(os.environ.get("CLEAN_KINDS") or HOME / ".claude" / "clean-kinds.json")
+OUTPUT = re.compile(r"^(DerivedData|dd|dd-.*|build|\.build|\.gradle)$|\.(xcresult|app|apk|aab)$")
+LOG_LIMIT, LOG_LINES = 1_000_000, 2000
+
+def load():
+    return json.loads(FILE.read_text()) if FILE.exists() else {"never": [], "kinds": []}
+
+def size(paths):
+    if not paths:
+        return 0
+    r = subprocess.run(["du", "-skc", *paths], capture_output=True, text=True)
+    return int((r.stdout.splitlines() or ["0 total"])[-1].split()[0]) * 1024
+
+def text(n):
+    return f"{n / 1e9:.1f} GB" if n >= 1e8 else f"{n / 1e6:.0f} MB"
+
+def members(kind, never):
+    """The files and folders of a kind that may go now."""
+    found = {p for g in kind["globs"] for p in glob.glob(os.path.expanduser(g), include_hidden=True)}
+    kept = {p for g in never for p in glob.glob(os.path.expanduser(g), include_hidden=True)}
+    found = {p for p in found if not any(p == k or k.startswith(p + os.sep) or p.startswith(k + os.sep) for k in kept) and not os.path.islink(p)}
+    newest = sorted(found, key=os.path.getmtime, reverse=True)[kind.get("keep_newest", 0):]
+    limit = time.time() - kind.get("older_days", 0) * 86400
+    return sorted(p for p in newest if os.path.getmtime(p) <= limit)
+
+def in_use(path):
+    return subprocess.run(["pgrep", "-f", re.escape(path)], capture_output=True).returncode == 0
+
+def show():
+    data, total = load(), 0
+    for kind in data["kinds"]:
+        paths = members(kind, data["never"])
+        n = size(paths)
+        total += n
+        print(f"{'approved' if kind.get('approved') else 'ask     '}  {text(n):>8}  {len(paths):>4}  {kind['name']}: {kind['what']}")
+    print(f"{text(total)} in all; {text(shutil.disk_usage(HOME).free)} of disk free")
+
+def now(names):
+    data = load()
+    for kind in data["kinds"]:
+        if names and kind["name"] not in names:
+            continue
+        if not kind.get("approved"):
+            if names:
+                print(f"{kind['name']}: not approved, nothing deleted")
+            continue
+        paths = [p for p in members(kind, data["never"]) if not in_use(p)]
+        n = size(paths)
+        for p in paths:
+            shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else Path(p).unlink(missing_ok=True)
+        print(f"{kind['name']}: {len(paths)} deleted, {text(n)}")
+    print(f"{text(shutil.disk_usage(HOME).free)} of disk free")
+
+def approve(names):
+    data = load()
+    known = {k["name"]: k for k in data["kinds"]}
+    for name in names:
+        if name not in known:
+            sys.exit(f"clean: no kind is called {name}")
+        known[name]["approved"] = True
+    FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    print("approved: " + ", ".join(names))
+
+def started(pid):
+    r = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
+    try:
+        return time.mktime(time.strptime(" ".join(r.stdout.split()), "%a %b %d %H:%M:%S %Y"))
+    except ValueError:
+        return None
+
+def builder(folder):
+    """Only inside the builder's own scratch folder: `<something>/scratch/<name>`."""
+    root = Path(folder).resolve()
+    if not root.is_dir() or root.parent.name not in ("scratch", "scratchpad") or root.name in ("lead", "scratch"):
+        sys.exit(f"clean: {folder} is not a builder's scratch folder (…/scratch/<name>)")
+    done, pids = [], root / "pids"
+    if pids.is_file():
+        written = pids.stat().st_mtime
+        for pid in {int(p) for p in re.findall(r"^\s*(\d+)", pids.read_text(), re.M)}:
+            began = started(pid)
+            if pid > 1 and began and root.stat().st_birthtime - 2 <= began <= written + 2:  # not a later process with the same number
+                os.kill(pid, signal.SIGTERM)
+                done.append(f"stopped {pid}")
+        pids.unlink()
+    for path in [p for p in root.rglob("*") if OUTPUT.search(p.name)]:
+        if path.exists() and not path.is_symlink() and not in_use(str(path)):
+            n = size([str(path)])
+            shutil.rmtree(path, ignore_errors=True) if path.is_dir() else path.unlink()
+            done.append(f"deleted {path.relative_to(root)} ({text(n)})")
+    for path in [p for p in root.rglob("*") if p.suffix in (".log", ".out") and p.is_file() and not p.is_symlink()]:
+        if path.stat().st_size > LOG_LIMIT:
+            lines = path.read_text(errors="replace").splitlines()
+            path.write_text(f"(shortened: the last {LOG_LINES} of {len(lines)} lines)\n" + "\n".join(lines[-LOG_LINES:]) + "\n")
+            done.append(f"shortened {path.name}")
+    print("; ".join(done) or "nothing to clean")
+
+if __name__ == "__main__":
+    argv = sys.argv[1:]
+    if argv[:1] == ["list"]:
+        show()
+    elif argv[:1] == ["now"]:
+        now(argv[1:])
+    elif argv[:1] == ["approve"] and len(argv) > 1:
+        approve(argv[1:])
+    elif argv[:1] == ["builder"] and len(argv) == 2:
+        builder(argv[1])
+    else:
+        print(__doc__)
