@@ -13,7 +13,7 @@ No placeholder screen, stand-in tab, "coming soon", sample picture, lorem text, 
 
 ## Where the design is
 
-The project's CLAUDE.md names the design's source and the commands that read it. A project with its own tools has them for these jobs: the value sheet (every place, size, font, color, word and tap of a screen, as text), the navigation page (how each screen opens, closes and goes back), the comparison of a picture with its design, and the ledger of what has passed. No source means no build: ask.
+The project's CLAUDE.md, or its `.claude/design-sources.md`, names the design's source and the commands that read it. A project with its own tools has them for these jobs: the value sheet (every place, size, font, color, word and tap of a screen, as text), the navigation page (how each screen opens, closes and goes back), the comparison of a picture with its design, and the ledger of what has passed. No source means no build: ask.
 
 ## The six gates
 

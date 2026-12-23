@@ -165,6 +165,7 @@ The plugin is the same in every project. What belongs to one project stays in th
 | `.claude/ship-ticket/profile.md` | Tracker, branches, platforms, commands, devices, languages, and who merges | `/ship-ticket`, with you, on its first run |
 | `.claude/ship-design/profile.md` | Where the design is and how it is read, tokens, platforms, languages | `/ship-design`, the same way |
 | `.claude/release-notes/profile.md` | Where the notes live, languages, the voice | `/release-notes`, the same way |
+| `.claude/design-sources.md` | Where the designs are, and which script reads each one, when CLAUDE.md should not hold it | You |
 | `.claude/settings.json` | Commands that no session may run there. `templates/settings/project-settings.json` is a start. | You |
 
 `RULES.md` holds the working rules that one product runs on, each with its reason. Take the ones you agree with.
@@ -203,9 +204,19 @@ A rule that is copied into many repositories drifts, and nobody knows which copy
 }
 ```
 
-3. Each person trusts the folder and runs this once in it: `claude plugin install kit@your-team --scope project`.
+3. Each person runs these two commands once, in the repository's folder:
 
-A new version is a pull request that changes the `sha`, so the team sees it, tests it and can go back. A person who does not want the plugin switches it off with `claude plugin disable kit@your-team --scope local`. Someone who already has the kit for all their projects does the same there, because two plugins of one name do not both load.
+```bash
+claude plugin marketplace add "$PWD" --scope local
+```
+
+```bash
+claude plugin install kit@your-team --scope project
+```
+
+4. A new version is a pull request that changes the `sha`, so the team sees it, tests it and can go back. After it is merged, each person runs `claude plugin update kit@your-team --scope project`. A line in the repository's own session start hook can say when the installed commit is not the one the file names.
+
+A person who does not want the plugin switches it off with `claude plugin disable kit@your-team --scope local`. Someone who already has the kit for all their projects keeps their own copy there: when both are on, only one loads, and in our test it was the personal one. `claude plugin disable kit@harness-kit --scope local` makes the team's version load instead.
 
 A plugin cannot bring a CLAUDE.md. Copy `kit/global-CLAUDE.md` into the repository if the team wants the general rules, name it in the repository's CLAUDE.md, and let `sync-setup` keep the two the same.
 
