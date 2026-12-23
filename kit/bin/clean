@@ -7,7 +7,8 @@ a picture that proves something, or anything under "never" in the list.
   clean approve <kind> ...      on the owner's word
   clean builder <folder>        after a builder: stops what it started, deletes its own build output, shortens its logs
 
-The kinds are in ~/.claude/clean-kinds.json: name, what it is, globs, older_days, keep_newest, approved.
+The kinds are in ~/.claude/clean-kinds.json: name, what it is, globs, older_days, keep_newest, approved. Without that file
+the kit's own short list counts, and `clean approve` writes the file.
 """
 import glob
 import json
@@ -22,11 +23,12 @@ from pathlib import Path
 
 HOME = Path.home()
 FILE = Path(os.environ.get("CLEAN_KINDS") or HOME / ".claude" / "clean-kinds.json")
+FIRST = Path(__file__).resolve().parent.parent / "clean-kinds.json"  # until the owner has a list; nothing in it is approved
 OUTPUT = re.compile(r"^(DerivedData|dd|dd-.*|build|\.build|\.gradle)$|\.(xcresult|app|apk|aab)$")
 LOG_LIMIT, LOG_LINES = 1_000_000, 2000
 
 def load():
-    return json.loads(FILE.read_text()) if FILE.exists() else {"never": [], "kinds": []}
+    return json.loads((FILE if FILE.exists() else FIRST).read_text())
 
 def size(paths):
     if not paths:

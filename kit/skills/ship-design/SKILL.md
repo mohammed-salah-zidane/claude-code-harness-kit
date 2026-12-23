@@ -10,7 +10,7 @@ In: the frames of one design. Out: the finished feature on every platform, match
 
 ## Where things live
 
-The skill is installed once, in `~/.claude/skills/ship-design/` (this file and `references/design-sources.md`), and serves every project. Each project keeps `.claude/ship-design/profile.md` with the values below, and `runs/<design-slug>/` beside it for screenshots and comparisons (keep `runs/` out of git).
+The skill comes with the kit, in `${CLAUDE_SKILL_DIR}` (this file and `references/design-sources.md`), and serves every project. Each project keeps `.claude/ship-design/profile.md` with the values below, and `runs/<design-slug>/` beside it for screenshots and comparisons (keep `runs/` out of git).
 
 On the first run in a project, create the profile: propose every value from the repository (the design links in its docs and tickets, the token files, the build and test commands in the README or the Makefile), ask the owner to confirm them in one message, and save it. A project that needs more than the profile can say writes it in its CLAUDE.md, which outranks this skill. A project with its own `.claude/skills/ship-design/` is shadowed by this personal copy of the same name: rename one of the two.
 
@@ -45,7 +45,7 @@ On the first run in a project, create the profile: propose every value from the 
 3. Build no screen, state or control the design does not contain; ask about the gap.
 4. One plan covers every platform; a session that builds one leaves a written handoff.
 5. Edit nothing before the plan has a go; after it, build all of it without asking again.
-6. Work inline: device tests go to the `tester` agent, a large change also gets a `reviewer` check, and only the owner starts a `/graph` run.
+6. Work inline: device tests go to the `kit:tester` agent, a large change also gets a `kit:reviewer` check, and only the owner starts a `/graph` run.
 
 Done means: it matches the design and was seen running on each platform built, every state ships on real data, every path that touches the data has a decision, strings exist in all `<LANGUAGES>`, tests pass and review findings are fixed.
 
@@ -121,7 +121,7 @@ Why: reading your diff as a suspect's catches most of what a device catches slow
 
 ## 11. One hand test against the design
 
-Do: one hand test, after the tests, by somebody who did not build the screen (the design gate: `design-gate` skill): install on a device per platform, drive the real flow to the designed state, save something. Compare a screenshot beside the frame, exported from the source at the same size: copy, order, spacing, type, color in both themes, radius, shadow, icons, motion; a screen that does not match is fixed, then reshot alone. Give the `tester` agent the states: light, dark, right-to-left, empty, loading, error, offline, locked, long strings, large text.
+Do: one hand test, after the tests, by somebody who did not build the screen (the design gate: `design-gate` skill): install on a device per platform, drive the real flow to the designed state, save something. Compare a screenshot beside the frame, exported from the source at the same size: copy, order, spacing, type, color in both themes, radius, shadow, icons, motion; a screen that does not match is fixed, then reshot alone. Give the `kit:tester` agent the states: light, dark, right-to-left, empty, loading, error, offline, locked, long strings, large text.
 Proof: side-by-side screenshots per state in `<EVIDENCE-FOLDER>`.
 Why: "it compiles" is not done; seen running and matching is.
 

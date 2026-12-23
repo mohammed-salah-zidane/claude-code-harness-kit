@@ -74,6 +74,8 @@ def join(shared_text, blocks):
 
 class Setup:
     def __init__(self):
+        if not FILE.exists():
+            raise Problem(f"no copies to keep the same: {FILE} does not exist")
         self.conf = json.loads(FILE.read_text())
         self.roots = {name: Path(os.path.expanduser(c["root"])) for name, c in self.conf["copies"].items()}
         self.state_file = FILE.with_name("sync-setup.state.json")

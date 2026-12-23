@@ -11,25 +11,24 @@ Merge these into your own files. Do not replace a file with them.
 | `autoCompactWindow` | `400000` | Without it a 1M-context model compacts near 967k, and every turn of a long session re-reads up to that much. The minimum is 100000. A per-model value under `modelSettings` (what `/autocompact` saves, or `"auto"`) wins over this one for that model: check `modelSettings` too, and confirm with `/context`, which shows the window in use. |
 | `workflowSizeGuideline` | `small` | A workflow aims for fewer than 5 agents unless you ask for more. |
 | `skillListingBudgetFraction` | `0.005` | Halves the skill listing. Set it only if you still have many skills; the least-used lose their descriptions first. |
-| `outputStyle` | `Concise` | Optional. The style file is in `kit/output-styles/`. |
+| `outputStyle` | `kit:Concise` | Optional. The style comes with the plugin. |
 | `env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | `3` | Caps how many subagents run at once. The default is 20. |
 | `permissions.ask` | `Workflow` | Claude Code asks you before any workflow starts. |
 | `permissions.deny` | Key and signing files | Claude cannot read an `.env` file, a certificate, a keystore or a service account file, in any project. |
-| `hooks` | The kit's five scripts | See the table below. |
 
-The hooks:
+The plugin registers its own hooks, so nothing about them goes into `settings.json`:
 
 | Hook | When | What it does |
 |---|---|---|
 | `guard_shell.py` | Before a shell command | Refuses a force push, a push to `main`, thrown-away work, a skipped git hook, the Chrome app started for a picture, the Mac's own language settings, and a heavy build outside the queue. It reads the command the way the shell does, so a quoted word in a commit message is not a command. |
 | `guard_files.py` | Before an edit | Refuses edits to generated files and names what to edit instead. |
 | `session_start.py` | When a session starts | Prints the branch, the files not committed, and the page that says where the work stands. |
-| `builder_stop.py` | When a `builder` finishes | Tidies its scratch folder and hands it the next brief from its queue folder. |
+| `builder_stop.py` | When a `kit:builder` finishes | Tidies its scratch folder and hands it the next brief from its queue folder. |
 | `setup_stop.py` | When a turn ends | Does nothing unless you keep several copies of this setup in step with `sync-setup`; then a turn does not end while they differ. |
 
-`python3 ~/.claude/hooks/test_setup.py` checks them all in under a minute.
+`python3 ~/.claude/kit/hooks/test_setup.py` checks them all.
 
-`clean-kinds.json` goes into `~/.claude/` too. It lists the kinds of files `clean now` may delete; every kind starts as not approved, and you add your own.
+The kinds of files that `clean now` may delete are in `kit/clean-kinds.json`. Every kind starts as not approved. `clean approve <kind>` writes your own list, `~/.claude/clean-kinds.json`, and you add your own kinds there.
 
 Leave these out:
 

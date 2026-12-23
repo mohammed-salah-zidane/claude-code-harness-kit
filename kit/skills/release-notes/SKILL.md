@@ -10,7 +10,7 @@ In: the changes since the last release. Out: short, true notes in every locale, 
 
 ## Where things live
 
-The skill is installed once, in `~/.claude/skills/release-notes/`, and serves every project. Each project keeps `.claude/release-notes/profile.md` with the values below. On the first run in a project, propose every value from the repository (the store metadata folders, the release tags, the string files, any voice or style guide), ask the owner to confirm them in one message, and save it. A project with its own `.claude/skills/release-notes/` is shadowed by this personal copy of the same name: rename one of the two.
+The skill comes with the kit and serves every project. Each project keeps `.claude/release-notes/profile.md` with the values below. On the first run in a project, propose every value from the repository (the store metadata folders, the release tags, the string files, any voice or style guide), ask the owner to confirm them in one message, and save it. A project with its own `.claude/skills/release-notes/` is shadowed by this personal copy of the same name: rename one of the two.
 
 ## The project profile (`.claude/release-notes/profile.md`)
 

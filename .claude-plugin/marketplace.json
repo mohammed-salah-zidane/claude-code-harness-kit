@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "harness-kit",
+  "owner": { "name": "Mohamed Salah" },
+  "description": "The Claude Code harness kit",
+  "plugins": [
+    {
+      "name": "kit",
+      "source": "./kit",
+      "description": "Agents, workflow skills, guards and small commands that take a ticket or a design to a tested pull request"
+    }
+  ]
+}

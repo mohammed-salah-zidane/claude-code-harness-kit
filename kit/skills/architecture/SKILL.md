@@ -27,7 +27,7 @@ Give every finding its source as `path:line`.
 4. **Count.** For each pattern, how many features follow it and which do not. The newest code usually shows the intended direction. When two patterns each cover a large share, ask; do not pick.
 5. **Write two short lists:** what the code does today, and what it seems to intend.
 
-A wide read can go to one `scout` agent with an output file, so that it does not fill your context.
+A wide read can go to one `kit:scout` agent with an output file, so that it does not fill your context.
 
 ## 2B. New project: choose with the owner
 

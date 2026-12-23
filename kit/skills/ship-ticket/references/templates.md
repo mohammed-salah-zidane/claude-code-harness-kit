@@ -177,7 +177,7 @@ Sibling pull requests: <links | none: only <platform> changes | not needed becau
 | Check | Command | Result |
 |---|---|---|
 | Review | one `/code-review` at `high`, before the tests | <n> findings fixed in one batch |
-| Independent check | `reviewer` agent | <n> points, each fixed or decided by the owner; or "not needed: size s or m, no risky area" |
+| Independent check | `kit:reviewer` agent | <n> points, each fixed or decided by the owner; or "not needed: size s or m, no risky area" |
 | Full suite and static checks, once, on code that holds `<BASE-BRANCH>` | `<command>` | <n> passed, <n> failed, or "not run: <reason>" |
 
 ## Acceptance criteria from the ticket

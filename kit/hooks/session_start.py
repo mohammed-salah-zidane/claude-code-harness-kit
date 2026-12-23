@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """SessionStart: where the work stands, in a few lines: the branch, what is not committed, the page that names the next
 step, the parts `dev` can build and test, a disk that is nearly full, jobs in the shared queue, and copies of the setup
-that differ. Never blocks."""
+that differ. First it keeps the kit's fixed addresses, `~/.claude/kit` and `~/.claude/bin/<command>`, for scripts, for a
+terminal and for rules that name a file. Never blocks.
+
+  session_start.py --links      only the addresses
+"""
 import glob
 import json
 import os
@@ -12,7 +16,9 @@ import sys
 import time
 from pathlib import Path
 
-BIN = Path.home() / ".claude" / "bin"
+KIT = Path(__file__).resolve().parent.parent
+HOME = Path.home() / ".claude"
+BIN = HOME / "bin"
 PAGES = ["HANDOFF.md", "NEXT.md", ".claude/graph/*/NEXT.md", ".claude/worktrees/*.evidence/graph/handoff/START.md"]
 
 def out(*args, cwd=None, seconds=4):
@@ -22,8 +28,27 @@ def out(*args, cwd=None, seconds=4):
     except (OSError, subprocess.TimeoutExpired):
         return ""
 
+def links():
+    """A real file or folder at an address is somebody's own and stays. A link moves only when it leads nowhere, or into the
+    folder where Claude Code keeps downloaded plugins, one folder per version."""
+    BIN.mkdir(parents=True, exist_ok=True)
+    at = HOME / "kit"
+    if at.is_symlink() and at.resolve() != KIT and (not at.exists() or "/plugins/cache/" in os.readlink(at)):
+        at.unlink()
+    if not os.path.lexists(at):
+        at.symlink_to(KIT)
+    if not (at / ".claude-plugin" / "plugin.json").exists():
+        return
+    for tool in (at / "bin").iterdir():
+        if tool.is_file() and not os.path.lexists(BIN / tool.name):
+            (BIN / tool.name).symlink_to(Path("..") / "kit" / "bin" / tool.name)
+
 def main():
     data = json.load(sys.stdin)
+    try:
+        links()
+    except OSError:  # two sessions at once, or a folder it may not write
+        pass
     lines = []
     root = out("git", "rev-parse", "--show-toplevel", cwd=data.get("cwd") or ".")
     if root:
@@ -49,6 +74,9 @@ def main():
             lines.append(state)
     print("\n".join(lines))
 
+if sys.argv[1:] == ["--links"]:
+    links()
+    sys.exit(0)
 try:
     main()
 except Exception:  # a session never fails to start because of this

@@ -22,7 +22,7 @@ Use these facts to decide what matters. The numbers are from that machine.
 3. The skill listing is capped at a share of the context window, 1% by default. Removing skills does not shrink the listing until the total is under the cap. It does give the remaining skills their full descriptions. `skillListingBudgetFraction` lowers the cap, and the least-used skills lose their descriptions first.
 4. `ENABLE_TOOL_SEARCH=auto` is a trap. With few MCP servers connected it stops deferring tools and loads every tool definition up front, 118k tokens in one measured run. Leave the variable unset; deferring is the default.
 5. A skill invoked in a session keeps only its first 5,000 tokens after a compaction. A long skill keeps its rules at the top and its detail in a `references/` folder.
-6. Each call to the built-in advisor re-reads the whole conversation, uncached. The original dropped it on 23 December 2026: one fresh `reviewer` on the strongest model reads only the plan of a big module, once.
+6. Each call to the built-in advisor re-reads the whole conversation, uncached. The original dropped it on 23 December 2026: one fresh `kit:reviewer` on the strongest model reads only the plan of a big module, once.
 7. `skillOverrides` does not affect plugin skills. A plugin whose hooks inject text into every session can only be stopped by uninstalling it. If one of its skills is worth keeping, keep it as a personal copy, and respect its licence.
 8. Anthropic's own guidance now lists these as habits to drop: emphasis in capitals, "don't be lazy" lines, "think hard", using a subagent to get a better answer, describing the architecture in CLAUDE.md. A rule that can never bend belongs in a hook or a permission deny rule, not in prose.
 9. There, the always-on memory index was the largest single item at start-up (about 7.7k tokens), ahead of the skill listing (5k) and MCP server instructions (3.4k).
@@ -35,7 +35,7 @@ Use these facts to decide what matters. The numbers are from that machine.
 - Never print a secret. `~/.claude.json` holds sign-in data: never open it with Read or `cat`; query only the keys you need (`mcpServers`, `projects`, `disabledMcpServers`) with a script. Read `.mcp.json`, `~/.claude.json` and env files with a script that prints key names and `<set>` in place of values. Treat as secret everything under `env` or `headers`, any value whose key contains KEY, TOKEN, SECRET, PASSWORD, CREDENTIAL, AUTH or DSN, any argument that follows a flag such as `--token`, and any address with a name and password in it. If a secret does reach the log, tell me so that I can rotate it.
 - No commits and nothing staged. Delete a tracked file with `rm`, not `git rm`, so that another session's commit cannot pick the change up. No destructive git.
 - When a permission check refuses an action, do not route around it. Finish the rest and tell me which line to change by hand.
-- Work inline. The only subagents in this job are the one-agent test near the end and, if the architecture step needs a wide read, one `scout`.
+- Work inline. The only subagents in this job are the one-agent test near the end and, if the architecture step needs a wide read, one `kit:scout`.
 - Settings keys, agent frontmatter fields and `claude plugin` commands change between versions. Run `claude --version`. Before you rely on one you have not used, check it in the documentation linked from `https://code.claude.com/docs/llms.txt`, or with `--help`.
 - The commands below are for macOS and Linux. On Windows, use the equivalent.
 - Inside a file you are already changing with my go, fix what you find on the way, such as a stale path. Anything else you find goes into the plan.
@@ -93,7 +93,7 @@ Also put these decisions in the plan, each with your recommendation:
 2. **Compact window.** The original now uses 400k for the main session and for helpers, instead of about 967k. It ran 300k and 200k until December 2026; helpers with long builds compacted too often.
 3. **Subagents.** Whether to lift any existing ban and use the rule in step 6.
 4. **Workflows.** The original put the `Workflow` tool on "ask", so that it never starts without a yes.
-5. **Output style.** Whether to install the Concise style from step 4.
+5. **Output style.** Whether to use the Concise style of step 4.
 6. **The CLAUDE.md plugin.** Whether to install `claude-md-management`, which step 6 uses.
 7. **Anything you are unsure about.** Say what you found and what you would do.
 
@@ -124,25 +124,21 @@ In `~/.claude/settings.json`, apply `templates/settings/global-settings.json` wi
 - Remove a blanket `"deny": ["Agent", "Workflow"]` from project settings if I agreed to the subagent rule.
 - A smaller compact window means more compactions. That is the reason for the "Compact instructions" section in step 6 and for keeping long skills short at the top.
 
-If I chose the Concise output style, copy `kit/output-styles/Concise.md` to `~/.claude/output-styles/`.
+The Concise output style comes with the plugin; it is used only if `outputStyle` names it as `kit:Concise`.
 
-## Step 5. Install the kit in `~/.claude`
+## Step 5. Install the kit
 
-Use the kit's installer, `install.sh` in the kit folder. It adds only what is missing and never overwrites a file of mine. It backs up what it changes into `~/.claude/backups/harness-kit-<time>/`, with an `ADDED.txt` and a `RESTORE.md`. It skips a skill that one of my projects already has under the same name, because a personal skill would hide the project's own.
+The kit is one plugin, `kit`, that Claude Code reads straight from this folder. Use its installer, `install.sh`. It adds the folder as a marketplace, installs the plugin, and adds one line to my `~/.claude/CLAUDE.md` that reads `kit/global-CLAUDE.md`. It never overwrites a file of mine. It backs up what it changes into `~/.claude/backups/harness-kit-<time>/`, with a `RESTORE.md`. Files that an earlier version of the kit copied into `~/.claude` move to that backup.
 
 1. While you take inventory in step 2, run `./install.sh --dry-run --no-settings` and put its lines in the plan. Step 4 does the settings by hand, with the rules given there.
 2. After my go, run `./install.sh --yes --no-settings`. Add `--plugins <list>` only for the plugins I chose in step 2.
-3. Read every line it printed. For a `KEEP` line, a file of mine that differs from the kit's, show me the difference and merge it with my go; do not overwrite my own rules. For `KEEP CLAUDE.md`, merge the sections of `kit/global-CLAUDE.md` into mine by hand. For a `SKIP` line, tell me which project's own skill it protects.
+3. Read every line it printed. A `KEEP` line names a file of mine with the same name as one of the kit's: show me the difference and ask which one I want, because both would load. For `KEEP CLAUDE.md`, take the sections that the kit also has out of my file, with my go, and add the line it names. For `KEEP hooks/`, take the old entries out of `settings.json` in step 4.
 
-What it installs:
+What the plugin brings:
 
-- `kit/agents/`: `scout`, `builder`, `reviewer` and `tester`. They use the model aliases `sonnet` and `opus`. If my plan lacks one, set the nearest model I have. `scout` and `reviewer` are read-only by instruction, not by tool: they keep Bash for `git diff` and searches.
-- `kit/skills/graph/` and `kit/skills/architecture/`. Both set `disable-model-invocation: true`, so they cost nothing until I start them with `/graph` or `/architecture`. Step 6 uses `/architecture`.
-- `kit/skills/design-gate/`: the rule for everything a person sees. `/graph`, `/ship-ticket` and `/ship-design` point at it.
-- `kit/hooks/` and `kit/bin/`: the guards, the session start page, the builder's queue, and the commands `dev`, `heavy`, `device`, `clean` and `sync-setup`. `templates/settings/README.md` says what each hook does. With `--no-settings` they are copied but not switched on: step 4 does that.
-- `kit/skills/ship-ticket/`, `ship-design/` and `release-notes/`, once for every project. Step 6 says how each project gets its profile.
-- The sections of `kit/global-CLAUDE.md`, in a marked block at the end of my `~/.claude/CLAUDE.md`.
-- `kit/output-styles/Concise.md`. It is used only if `outputStyle` names it.
+- The agents `kit:scout`, `kit:builder`, `kit:reviewer` and `kit:tester`. They use the model aliases `sonnet` and `opus`. If my plan lacks one, tell me. `kit:scout` and `kit:reviewer` are read-only by instruction, not by tool: they keep Bash for `git diff` and searches.
+- The skills `/kit:graph` and `/kit:architecture`, which cost nothing until I start them, and `kit:design-gate`, `/kit:ship-ticket`, `/kit:ship-design` and `/kit:release-notes`. Step 6 uses `/kit:architecture` and says how each project gets its profile. A plain name such as `/graph` works too, unless I have a skill of my own with that name.
+- The guards, the first lines of a session, the builder's queue, and the commands `dev`, `heavy`, `device`, `clean` and `sync-setup` in `~/.claude/bin`. `templates/settings/README.md` says what each hook does.
 
 ## Step 6. Each project
 
@@ -150,7 +146,7 @@ For every project I work in:
 
 **Rules in CLAUDE.md.** Where a project has a rule of this kind, replace it. Where it has none, the global file already covers it; add nothing.
 
-- In place of a subagent ban: **Subagents under control.** Work inline by default. One subagent is fine for a check by someone who did not write the code (`reviewer`), a device or browser hand test (`tester`) or a wide read-only search (`scout`). A task split across several subagents runs as `/graph`, started by the owner. A workflow runs only when the owner asks for one in their own words.
+- In place of a subagent ban: **Subagents under control.** Work inline by default. One subagent is fine for a check by someone who did not write the code (`kit:reviewer`), a device or browser hand test (`kit:tester`) or a wide read-only search (`kit:scout`). A task split across several subagents runs as `/graph`, started by the owner. A workflow runs only when the owner asks for one in their own words.
 - In place of a review rule: **One review per diff: `/code-review` at `high`, nothing else.** One pass, read as a senior reviewer would, checks bugs, business logic, the product's key paths, the project's own list (such as concurrency and lifecycle, data loss, security and privacy, error handling and what the user sees, localization, design system, accessibility, performance, tests), maintainability and scale. Findings by severity with `file:line` and a failure scenario, each reported once. All its fixes are made in one batch, with their tests; then one quick `/code-review high` reads the batch and the code it touches. A batch that changes only words, colors or spacing gets none, minor findings never start another round, and a second one runs only when the fixes touched money, sync, saved data or security. Then the latest base branch is merged in, the full tests run once, and one hand test follows, where only failed cases run again. Nothing waits on a cloud run or a review bot.
 - In place of "don't be lazy": **Deliver every requested part.** Each part of a request is built in full, or named as not done with the reason. Never drop a part because it looks derivable, covered elsewhere, risky or out of scope: explain the concern and ask. Write tests for what you build.
 
@@ -160,13 +156,13 @@ For every project I work in:
 ## Graph runs (`/graph`)
 - Lanes: <which folder or repository each builder works in>. <How many builds may run at once.>
 - Run folder: <where GRAPH.md, contracts and reports go; keep it out of git>.
-- Device or browser tests go to one `tester` at a time.
+- Device or browser tests go to one `kit:tester` at a time.
 
 ## Compact instructions
 When compacting, keep: the task or ticket and the current step, the paths of any log or `GRAPH.md` in use, the files changed so far, the last failing test output, and the open questions for the owner. After a compaction, read that log again, and the skill in use from the step you are on, before continuing.
 ```
 
-**Architecture.** The kit carries no architecture of its own. Do this for the project this session is open in, and only with my go, because it is a long read: read `~/.claude/skills/architecture/SKILL.md` and follow it. For every other project, tell me to open a fresh session there and run `/architecture`; do not do several projects in one conversation. In an existing project you learn the architecture that is already there from the code, write it down as `.claude/rules/architecture.md`, set up the checks that keep new code inside it, and show me where the code leaves it today; you change nothing in the code without a second go. In a new or empty project you offer me two or three options that fit the product and the platform's current guidance, with a recommendation, and write the contract after I choose. If a project's CLAUDE.md describes its architecture at length, that text moves into the contract file. `templates/rules/architecture.md` is the outline.
+**Architecture.** The kit carries no architecture of its own. Do this for the project this session is open in, and only with my go, because it is a long read: read `~/.claude/kit/skills/architecture/SKILL.md` and follow it. For every other project, tell me to open a fresh session there and run `/kit:architecture`; do not do several projects in one conversation. In an existing project you learn the architecture that is already there from the code, write it down as `.claude/rules/architecture.md`, set up the checks that keep new code inside it, and show me where the code leaves it today; you change nothing in the code without a second go. In a new or empty project you offer me two or three options that fit the product and the platform's current guidance, with a recommendation, and write the contract after I choose. If a project's CLAUDE.md describes its architecture at length, that text moves into the contract file. `templates/rules/architecture.md` is the outline.
 
 **Working rules.** `RULES.md` in the kit folder lists the working rules of the original project, each with its reason. Compare them with this project's CLAUDE.md and tell me which ones I lack that would fit my work. Add only the ones I pick, in one line each. `templates/rules/` has templates for design system, localization and platform parity; offer one only where the project has that concern and no rule file for it.
 
@@ -200,21 +196,22 @@ When compacting, keep: the task or ticket and the current step, the paths of any
 
 `templates/project-CLAUDE.md` is a model of the result: commands, numbered hard rules, pointers to path-scoped rule files, where things are, graph lanes, compact instructions, gotchas. The files in `templates/rules/` show rule files that load only for matching paths. Move long material out of CLAUDE.md into files of that kind.
 
-**Workflow skills.** Step 5 installed `ship-ticket`, `ship-design` and `release-notes` once, in `~/.claude/skills/`, so every project works the same way. Each project keeps only a profile (`.claude/ship-ticket/profile.md`, `.claude/ship-design/profile.md`, `.claude/release-notes/profile.md`) and its own lessons, which each skill writes with me on its first run there; do not write them now unless I ask. `ship-ticket` works with any tracker (`references/trackers.md`) and `ship-design` with any design source (`references/design-sources.md`). If a project already has its own skill for one of these procedures, the installer left the personal copy out. Compare mine with the kit's and tell me what mine is missing: a log that survives a compaction, a gate with its proof for each phase, "claim only what you ran", stop conditions, lessons kept in a reference file. Then I choose: keep mine, take the missing parts into it, or replace mine with the kit's.
+**Workflow skills.** `ship-ticket`, `ship-design` and `release-notes` come with the plugin, so every project works the same way. Each project keeps only a profile (`.claude/ship-ticket/profile.md`, `.claude/ship-design/profile.md`, `.claude/release-notes/profile.md`) and its own lessons, which each skill writes with me on its first run there; do not write them now unless I ask. `ship-ticket` works with any tracker (`references/trackers.md`) and `ship-design` with any design source (`references/design-sources.md`). If a project already has its own skill for one of these procedures, its plain name starts the project's own and `/kit:<name>` the kit's. Compare mine with the kit's and tell me what mine is missing: a log that survives a compaction, a gate with its proof for each phase, "claim only what you ran", stop conditions, lessons kept in a reference file. Then I choose: keep mine, take the missing parts into it, or replace mine with the kit's.
 
 ## Step 7. Verify
 
 - Every edited JSON file parses.
-- `claude plugin list` and the contents of `~/.claude/skills` and `~/.claude/agents` match the plan.
+- `claude plugin list` shows `kit@harness-kit` enabled, and the contents of `~/.claude/skills` and `~/.claude/agents` match the plan.
+- A fresh session in a scratch folder refuses a force push, which shows that the guards run.
 - Take the two cold-prompt samples and the `/context` table again, and compare with step 1. If "MCP tools" or "System tools" has jumped by tens of thousands and the "(deferred)" rows are gone, tool search is off: look for `ENABLE_TOOL_SEARCH`.
 - Ask a fresh headless session whether its context still holds anything from a plugin I removed: a forced skill check before every reply, a talking style injected by a hook, or a persona. The answer must be no. The kit's own writing rule and the Concise style are expected.
-- Run one real agent in a project: `claude -p "Spawn exactly one subagent of type scout with this contract. Goal: report the path and line in CLAUDE.md that names how to run the tests. Read first: CLAUDE.md. Files it may change: none. Reply: 3 lines at most. Print its reply." --model haiku --allowedTools "Agent Read Grep Glob" --output-format json`. The result's `modelUsage` must show the scout's own model.
+- Run one real agent in a project: `claude -p "Spawn exactly one subagent of type kit:scout with this contract. Goal: report the path and line in CLAUDE.md that names how to run the tests. Read first: CLAUDE.md. Files it may change: none. Reply: 3 lines at most. Print its reply." --model haiku --allowedTools "Agent Read Grep Glob" --output-format json`. The result's `modelUsage` must show the scout's own model.
 - If a secret was moved, the server that needs it starts.
 - `git diff --cached --name-only` is empty in every repository you touched.
 
 ## Step 8. Compare my setup with the original
 
-`README.md` in this folder describes the daily flow of the original setup, and its section "Everything the original setup runs" lists the skills, plugins and MCP servers it uses, by role, with how often each was used. After the cleanup:
+`README.md` in this folder describes the whole flow, and `docs/original-setup.md` lists the skills, plugins and MCP servers it uses, by role, with how often each was used. After the cleanup:
 
 - For each role in that section that matches the work I do, tell me which of my own skills fills it, and which roles I have nothing for. Do not install third-party skills for me; name them and let me choose.
 - If I have plugins that act through hooks on every session, show me their always-on cost and what their hooks inject, and let me decide.
@@ -237,7 +234,7 @@ In plain sentences, short:
 
 - A code review, in any wording, is one `/code-review` at `high`, once per diff.
 - A large task with separable parts is a `/graph` run that I start: a run file first, one second look at the plan by a fresh reviewer on the strongest model, each node with the eight-line contract, a light gate after every node, then one reviewer pass, the review, its fixes in one batch, the tests and the hand test once at the end.
-- One helper is fine without a graph: a `reviewer` for a second opinion, a `tester` for a device, a `scout` for a wide search.
+- One helper is fine without a graph: a `kit:reviewer` for a second opinion, a `kit:tester` for a device, a `kit:scout` for a wide search.
 - The built-in advisor is never consulted. When a fix has failed twice, change the approach or ask me.
 - I clear the conversation between unrelated tasks, and compact with a focus at a part boundary.
 - After a long run I read `/usage` to see what the agents cost, and `/context` after any change to the setup.

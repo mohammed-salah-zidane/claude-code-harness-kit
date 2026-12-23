@@ -2,6 +2,7 @@
 """Tests for the setup's guards, hooks and scripts, in throwaway folders. Run: python3 test_setup.py [-k name]"""
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -172,6 +173,11 @@ class Builder(Setup):
             self.assertNotEqual(self.run_it(BIN / "clean", "builder", folder).returncode, 0)
 
 class Clean(Setup):
+    def test_without_a_list_nothing_is_approved(self):
+        r = self.run_it(BIN / "clean", "list")
+        self.assertIn("ask ", r.stdout)
+        self.assertNotIn("approved", r.stdout)
+
     def test_only_approved_kinds_go(self):
         for i, name in enumerate(("a.app", "b.app", "c.app", "keep.app")):
             path = self.write(f"apps/{name}")
@@ -431,6 +437,11 @@ class Sync(Setup):
         self.assertIn("One, changed.\n\n" + self.LOCAL, self.read("own"))
         self.assertEqual(self.sync("check").returncode, 0)
 
+    def test_without_a_list_it_says_so(self):
+        r = self.run_it(BIN / "sync-setup", "check")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("does not exist", r.stderr)
+
     def test_a_changed_local_part_is_not_a_difference(self):
         self.edit("own", "Mine:", "Still mine:")
         self.assertEqual(self.sync("check").returncode, 0)
@@ -489,6 +500,55 @@ class Start(Setup):
     def test_it_never_fails(self):
         for given in ({}, {"cwd": "/nowhere"}, {"cwd": str(self.home)}):
             self.assertEqual(self.run_it(HOOKS / "session_start.py", given=given).returncode, 0)
+
+class Plugin(Setup):
+    def links(self, kit=HOOKS.parent):
+        return self.run_it(kit / "hooks" / "session_start.py", "--links")
+
+    def copy(self, where):
+        """The parts of the kit that the addresses need, in a folder as Claude Code keeps a downloaded version."""
+        for part in ("hooks/session_start.py", "bin/heavy", ".claude-plugin/plugin.json"):
+            self.write(f"{where}/{part}", (HOOKS.parent / part).read_text()).chmod(0o755)
+        return self.home / where
+
+    def test_every_hook_it_names_can_run(self):
+        listed = json.loads((HOOKS / "hooks.json").read_text())["hooks"]
+        commands = [h["command"] for groups in listed.values() for g in groups for h in g["hooks"]]
+        self.assertEqual(len(commands), 5)
+        for c in commands:
+            path = Path(c.strip('"').replace("${CLAUDE_PLUGIN_ROOT}", str(HOOKS.parent)))
+            self.assertTrue(os.access(path, os.X_OK), c)
+
+    def test_every_file_its_texts_name_exists(self):
+        root, seen = HOOKS.parent, 0
+        for page in root.rglob("*.md"):
+            for at in re.findall(r"(?:\$\{CLAUDE_PLUGIN_ROOT\}|~/\.claude/kit)/([\w./-]*\w)", page.read_text()):
+                seen += 1
+                self.assertTrue((root / at).exists(), f"{page.name} names {at}")
+            self.assertNotIn("~/.claude/skills/", page.read_text(), page.name)
+        self.assertGreater(seen, 5)
+
+    def test_the_fixed_addresses(self):
+        self.write(".claude/bin/dev", "my own")
+        self.links()
+        self.assertEqual((self.home / ".claude/kit").resolve(), HOOKS.parent)
+        self.assertEqual((self.home / ".claude/bin/heavy").resolve(), BIN / "heavy")
+        self.assertEqual((self.home / ".claude/bin/dev").read_text(), "my own")
+
+    def test_a_new_version_moves_the_addresses_and_a_folder_of_ones_own_stays(self):
+        old, new = (self.copy(f".claude/plugins/cache/k/kit/{v}") for v in ("1", "2"))
+        self.links(old)
+        self.links(new)
+        self.assertEqual((self.home / ".claude/bin/heavy").resolve(), new / "bin/heavy")
+        mine = self.copy("work/kit")
+        self.links(mine)                      # a session that loads the person's own folder takes the address
+        self.links(new)                       # and a downloaded version does not take it back
+        self.assertEqual((self.home / ".claude/kit").resolve(), mine)
+
+    def test_a_session_starts_with_no_addresses_to_write(self):
+        self.write(".claude/kit/notes.md")
+        self.assertEqual(self.run_it(HOOKS / "session_start.py", given={"cwd": str(self.home)}).returncode, 0)
+        self.assertFalse((self.home / ".claude/bin/heavy").exists())
 
 if __name__ == "__main__":
     unittest.main()

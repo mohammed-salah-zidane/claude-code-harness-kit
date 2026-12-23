@@ -1,0 +1,8 @@
+{
+  "name": "kit",
+  "description": "Agents, workflow skills, guards and small commands that take a ticket or a design to a tested pull request",
+  "author": { "name": "Mohamed Salah" },
+  "homepage": "https://github.com/mohammed-salah-zidane/claude-code-harness-kit",
+  "repository": "https://github.com/mohammed-salah-zidane/claude-code-harness-kit",
+  "license": "MIT"
+}

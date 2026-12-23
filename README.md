@@ -1,26 +1,23 @@
 # Claude Code harness kit
 
-**A Claude Code setup that takes a ticket from your tracker to a reviewed, tested pull request. One script installs it.**
+**A Claude Code setup that takes a design or a ticket to a reviewed, tested and merged pull request. It is one plugin, so every project and every teammate reads the same source.**
 
-It holds four agents, six workflow skills, guards and small commands, short global rules and tuned settings. They come from one developer's daily setup for an iOS and Android app, with everything specific to that app taken out. The installer adds only what you are missing and never overwrites a file you already have.
+It holds four agents, six workflow skills, five guards that run by themselves, five small commands, one page of working rules and a set of tuned settings. They come from one developer's daily work on mobile apps, a website and two back ends, with everything specific to those products taken out.
 
-[Quick start](#quick-start) · [How the workflow runs](#how-the-workflow-runs) · [What gets installed](#what-gets-installed) · [Fit it to your project](#fit-it-to-your-project) · [Why it works this way](#why-it-works-this-way) · [Evidence](#what-has-been-measured-and-what-has-not) · [Everything the original setup runs](#everything-the-original-setup-runs)
+[Quick start](#quick-start) · [The whole flow](#the-whole-flow) · [What is in the plugin](#what-is-in-the-plugin) · [Your project](#your-project) · [A team](#a-team) · [Why it works this way](#why-it-works-this-way) · [What was measured](#what-was-measured-and-what-was-not)
 
 Made by Mohamed Salah ([mohammed-salah-zidane](https://github.com/mohammed-salah-zidane) on GitHub). MIT licence.
 
 ## What you get
 
-- **One command per ticket.** `/ship-ticket ABC-123` checks that the ticket describes a real problem, builds every part, runs one code review, fixes what it finds in one batch, runs the tests once, hand tests on a simulator or emulator, and opens the pull request. A log in the repository lets a new session continue where the last one stopped.
-- **Your tracker.** Jira, Linear, GitHub Issues, GitLab, another tracker, or a plain `TICKETS.md` file in the repository.
-- **Your design tool.** `/ship-design` reads values from Figma, Pencil, a design made in Claude, an HTML prototype or an export. It does not measure values off a screenshot.
-- **Large tasks split with control.** `/graph` gives each separable part to a builder agent with a written contract and a closed list of files, then runs the checks once at the end.
-- **Design first.** A new feature or a visible change starts from its design. The `design-gate` skill says where values come from, who may say a screen matches, and what counts as progress.
-- **Nobody waits for the lead.** A builder that finishes gets its next brief from a queue folder at once, and its scratch folder is tidied by a script.
-- **One command for every project.** `dev build`, `dev test`, `dev run`, `dev check`: it finds the project's own commands, keeps the long output in a file and prints only the result, so Claude reads ten lines instead of ten thousand.
-- **One queue for heavy jobs.** Builds, suites and renders of every session wait their turn (`heavy`), so four sessions do not slow each other down.
-- **Rules a script enforces.** Hooks refuse a force push, a push to `main`, thrown-away work, edits to generated files, and reading key files.
-- **Less context carried per turn.** A 400k compact window, helpers that reply in 15 lines or fewer, `high` effort, and one second look at the plan of a big module by a stronger model.
-- **An install you can undo.** A dry run first, a backup before every write, and a list of what was added.
+- **Design first.** A new feature, or a change a person can see, starts from its design. The `design-gate` skill says where the values come from, who may say that a screen matches, and what counts as progress.
+- **One command per ticket.** `/ship-ticket ABC-123` checks that the problem is real, builds every part, and takes the result through one review, one full test run and one hand test to the pull request. A log in the project lets a new session continue where the last one stopped.
+- **One command for every build and test.** `dev build`, `dev test ios` and `dev check` find the project's own commands, wait for a free place on the machine, and print only the result and the lines that failed.
+- **Every check runs once.** All of it is built, then reviewed once, then fixed in one batch, then tested once on the latest base branch.
+- **Large tasks with several builders.** `/graph` gives each part to a builder with a written contract. The builder finds its next brief by itself, and somebody else checks its work.
+- **Rules a script enforces.** Guards refuse a force push, thrown-away work, edits to generated files and a heavy build outside the queue. Settings refuse to open key files.
+- **Less context on every turn.** Helpers answer in 15 lines or fewer, long output stays in files, and the conversation is compacted at 400,000 tokens.
+- **An install you can undo.** It shows its plan first, backs up what it changes, and never overwrites a file of yours.
 
 ## Quick start
 
@@ -33,397 +30,291 @@ cd claude-code-harness-kit
 ./install.sh --model opus                    # print the plan, ask, then install
 ```
 
-Use a model your plan includes. The flag sets a value only when you have not set one yet.
+Use a model that your plan includes. The option sets a value only when you have none yet. Then:
 
-Then:
+1. Restart every open Claude Code session, and run `/context` to see what loads at the start.
+2. Open a project and type `/ship-ticket <ticket>`. The first run asks how the project works (tracker, branches, build and test commands, platforms) and saves your answers in `.claude/ship-ticket/profile.md`. Later runs read that file.
+3. Run `~/.claude/bin/dev` in the project. It lists the parts it found and the command behind each word.
 
-1. Restart Claude Code and run `/context` to see what now loads at start-up.
-2. Open a project and type `/ship-ticket <ticket key>`. The first run asks how the project works (tracker, branches, build and test commands, platforms) and saves your answers in `.claude/ship-ticket/profile.md`. Later runs read that file.
-3. Add the plugins and MCP servers your work needs. `./install.sh --plugins core` adds three that help in any project. [Everything the original setup runs](#everything-the-original-setup-runs) lists the rest, each with what it is for and how to add it.
+The installer does three things. It adds this folder as a plugin marketplace and installs the plugin `kit` from it. It adds one line to your `~/.claude/CLAUDE.md`, which reads the working rules from this folder. And it adds the settings you have not set yourself. Claude Code reads the plugin straight from the folder, so `git pull` is the whole update.
 
 ### Other ways to install
 
-**Have Claude audit your setup first.** Use this route if your `~/.claude` has grown over time and you want it cleaned up, not only added to. Open Claude Code in a project you work on often and say:
-
-```text
-Read <path to this folder>/SETUP-PROMPT.md and follow it.
-```
-
-Claude measures your current setup, so you get before and after numbers. It reads `~/.claude` (settings, CLAUDE.md, agents, commands, skills, hooks, plugins), the MCP server entries in `~/.claude.json`, and the `CLAUDE.md`, `.claude` folder, `.mcp.json` and memory folder of each project you choose. Then it shows you one plan of what to remove, keep and add, and stops.
-
-- You can strike or change items in the plan, and your go covers only what is left. Three later steps ask again: code changes after the architecture read, which working rules to add, and the fixes the CLAUDE.md skills propose.
-- Before it changes anything, it backs up what it will touch into `~/.claude/backups/setup-<date>/`, with a `RESTORE.md`. Removed skills, agents and commands are moved there, not deleted. Plugins are uninstalled with Claude Code's own command and listed there so that each can be reinstalled.
-- It does not commit or stage anything, and it never prints a secret. If one reaches the log, it tells you so that you can rotate it.
-
-**Copy the files yourself.** `-n` leaves any file you already have untouched; compare those by hand. Leave out a skill that one of your projects already has under the same name: a personal skill takes priority over a project skill, so the copy would hide the project's own.
+**The plugin alone, without a clone.** You get the agents, the skills, the guards and the commands, and none of the rules or settings:
 
 ```bash
-cd claude-code-harness-kit
-mkdir -p ~/.claude/agents ~/.claude/skills ~/.claude/output-styles ~/.claude/bin ~/.claude/hooks
-cp -n kit/agents/*.md ~/.claude/agents/
-cp -Rn kit/skills/* ~/.claude/skills/
-cp -n kit/output-styles/Concise.md ~/.claude/output-styles/
-cp -n kit/bin/* ~/.claude/bin/
-cp -n kit/hooks/*.py ~/.claude/hooks/
-cp -n templates/settings/clean-kinds.json ~/.claude/
+claude plugin marketplace add mohammed-salah-zidane/claude-code-harness-kit
+claude plugin install kit@harness-kit
 ```
 
-Then add the sections of `kit/global-CLAUDE.md` to `~/.claude/CLAUDE.md`, merge the keys of `templates/settings/global-settings.json` into `~/.claude/settings.json` (`templates/settings/README.md` explains each key), and add the deny rules of `templates/settings/project-settings.json` to each project's `.claude/settings.json`. Run `claude -p "/context"` before and after to see what changed.
+For the working rules too, add this line to `~/.claude/CLAUDE.md`:
 
-## How the workflow runs
+```text
+@~/.claude/plugins/marketplaces/harness-kit/kit/global-CLAUDE.md
+```
+
+**Have Claude audit your setup first.** Take this way if your `~/.claude` has grown over time and you want it cleaned up, not only added to. Open Claude Code in a project you work on often and say: `Read <path to this folder>/SETUP-PROMPT.md and follow it.` Claude measures your setup, shows you one plan of what to remove, keep and add, and waits for your go. It moves files to a backup and does not delete them.
+
+**Coming from an older version of this kit.** Until 23 December 2026 the installer copied files into `~/.claude`. Run `./install.sh` again. It moves those copies to a backup folder, takes their hooks out of `settings.json`, and leaves any file you had changed.
+
+## The whole flow
 
 ```mermaid
-flowchart LR
-  A[Ticket] --> B[Check the premise] --> C[Plan] --> D[Build every part]
-  D --> F[One code review] --> G[All fixes in one batch] --> B2[Latest base branch in]
-  B2 --> E[Full tests, once] --> H[Hand test, each platform at once] --> I[Pull request, opened ready] --> K[Merge]
+flowchart TD
+  I[An idea, a ticket or a bug] --> V{Can a person see the change?}
+  V -- yes --> D[Its design; made first and approved when there is none]
+  V -- no --> P
+  D --> P[Check that the problem is real, and write the plan]
+  P --> S{How big is it?}
+  S -- one change --> B[Build all of it, with its tests]
+  S -- separable parts --> G["/graph: a second look at the plan, then builders with contracts"]
+  G --> B2[Each group of screens is checked in the running app by somebody else]
+  B2 --> R
+  B --> R[One code review of the whole change]
+  R --> F[All fixes in one batch, and one quick review of the batch]
+  F --> M[Bring in the latest base branch]
+  M --> T[The full tests, once]
+  T --> H[One hand test per platform, at the same time]
+  H --> PR[Pull request, opened ready with its evidence]
+  PR --> E[Merge]
 ```
 
-1. **Every task starts as a ticket.** `/ship-ticket` reads it with its comments, confirms the problem is real before changing any code, and writes the plan into a ship log in the repository. There is no separate plan document.
-2. **The whole ticket is built before anything is checked.** Then one `/code-review` at `high` reads the whole change, and everything it finds is fixed in one batch, with the tests.
-3. **Fixes are checked in one batch, by risk.** One quick review reads the whole batch. A batch of words, colors or spacing gets none, minor findings never start another round, and a second quick review runs only when the fixes touched money, sync, saved data or security. Then the latest base branch is merged in and the full tests run once, on the code that will be merged.
-4. **One hand test per platform, run at the same time.** A `tester` agent works through a written case list on a simulator or emulator and saves screenshots. It never fixes code.
-5. **The pull request opens ready, with its evidence**: what and why, the changes, the hand test, the open gaps, the local runs. Nothing waits on a cloud run or a review bot; a project that wants a bot gets one round. It merges on your word, or by itself when the project's profile says so. The tests run a second time only when other work reached the base branch first.
-6. **State lives in files**: the ship log, the evidence folder, the run file. Compacting or clearing the conversation loses nothing.
+1. **It starts from the design.** For anything a person sees, the design is the source of the places, sizes, words, taps and motion. When there is no design, it is made first and you approve it. A spec adds only what a design cannot show: money rules, data, permissions and limits.
+2. **The problem is checked before the code.** `/ship-ticket` reads the ticket and its comments, finds the path a real person takes, and rejects a ticket that has none. The plan goes into a log in the project, not into a separate document.
+3. **The size decides who builds.** One change is built in the main session. One helper is fine for a second platform, a wide search or a device test. A task with several separable parts runs as `/graph`, and only you start one.
+4. **All of it is built, with its tests, before anything is checked.** The case list for the hand test is written here too, while the change is fresh.
+5. **One review.** `/code-review high` reads the whole change once, as a senior reviewer would: bugs, business rules, the product's key paths, the project's architecture, maintainability and scale.
+6. **The fixes are one batch.** Everything the review found is fixed together, with its tests, and one quick review reads the batch. A batch of words, colors or spacing gets none. A second quick review runs only when the fixes touched money, sync, saved data or security. Minor findings never start another round.
+7. **The tests run once, on the code that will be merged.** The latest base branch is merged in first. A suite that ran before the fixes would have to run again.
+8. **One hand test per platform, side by side.** A `tester` agent works through the written cases on a simulator, an emulator or a browser and saves pictures. It never changes code. Only the cases that failed run again.
+9. **The pull request opens ready, with its evidence:** what and why, the changes, the hand test, the open gaps and the local runs. Nothing waits on a cloud run or a review bot. It merges on your word, or by itself when the project's profile says so.
+10. **The state lives in files:** the log, the evidence folder and the run file. Compacting or clearing the conversation loses nothing.
 
-The other skills follow the same shape.
+### Inside a `/graph` run
 
-| When you have | Run | What happens |
+- **The lead plans, the builders build.** The lead writes one run file with the groups of work in the order a person meets them. One fresh `reviewer` on the strongest model reads only the plan and the list of designs, once, and answers in ten lines: what is missing, what is in the wrong order, what will be built twice.
+- **Every builder gets a contract:** the goal, what to read, which files it may change, the checks that prove it is done, and how long its answer may be. Four builders at most work at once.
+- **Nobody waits for the lead.** The lead writes the next briefs ahead into each builder's queue folder. When a builder finishes, a hook tidies what it left behind and hands it the next brief.
+- **Nobody signs off their own work.** A builder compiles and moves on. The lead, or a `tester` that did not build it, compares the running app with the design and sends one list of exact fixes per group.
+- **Every step that compiles is committed** on the feature branch, so a run that stops loses nothing.
+- **The expensive checks come once, at the end,** in the same order as above.
+
+## What is in the plugin
+
+Skills and agents carry the plugin's name. `/kit:graph` and plain `/graph` start the same skill, unless your project or your own `~/.claude/skills` has one called `graph`; then the plain name is yours.
+
+### Skills
+
+| Skill | When you have | What happens |
 |---|---|---|
-| A design | `/ship-design` | Reads the existing code, takes every value from the design source, plans all platforms together, builds, then compares the result on a device with an export from the source at the same size. |
-| A large task with separable parts | `/graph` | The lead writes a run file, and one fresh reviewer on the strongest model reads the plan once. Each `builder` gets a contract and a closed list of files and finds its next brief in a queue, and the lead checks each part at a light gate: its file list, its compile result, its shared values. One `reviewer` pass, the tests, the review and the hand test run once at the end. Only you can start it. |
-| A release | `/release-notes` | Keeps what a person would notice or the business depends on, and writes every locale folder that exists. |
-| A new or unfamiliar codebase | `/architecture` | Picks an architecture with you, or writes down the one the code already follows, as one contract file plus checks that print nothing while the code conforms. Only you can start it. |
-| A change to review | `/code-review high` | One pass in a fresh context, read as a senior reviewer would: bugs, business logic, the project's rules, maintainability and scale. Each finding is reported once, with `file:line` and how it fails. |
+| `/kit:ship-ticket` | A ticket, in Jira, Linear, GitHub Issues, GitLab, another tracker or a `TICKETS.md` file | The whole flow above, with a log and a gate for every phase. Comes with a device helper, a run timer and the lessons of earlier runs. |
+| `/kit:ship-design` | A design, in Figma, Pencil, a page made in Claude, an HTML prototype or an export | Reads every value through the design's own reader, never off a screenshot. Plans all platforms together, builds, and compares the result on a device. |
+| `/kit:graph` | A large task with separable parts | The run described above. Only you can start it. |
+| `kit:design-gate` | Anything a person sees | Six gates: drawn, read, built, checked by somebody else, corrected, shown. The other skills and agents point to it. |
+| `/kit:release-notes` | A release | Keeps what a person would notice or the business depends on, and writes every language folder that exists. |
+| `/kit:architecture` | A new project, or one you do not know yet | Chooses an architecture with you, or writes down the one the code already follows, as one contract file with checks. Only you can start it. |
 
-A correction becomes a memory note with its reason. A rule repeated often moves into CLAUDE.md, and a rule that must never bend becomes a hook or a permission deny rule.
+### Agents
 
-## What gets installed
-
-| Installed into `~/.claude/` | What it is | When it runs |
+| Agent | What it does | What it never does |
 |---|---|---|
-| `agents/builder.md`, `tester.md`, `scout.md`, `reviewer.md` | Four subagents: build one part from a contract, run a device hand test, find facts, check a part against its contract. Each names its own model and replies in at most 15 lines. | When a skill or the main session hands them work |
-| `skills/ship-ticket/` | Ticket to pull request. Comes with a device helper (`device.py`), a run timer (`ship-metrics.py`), a review-bot wait (`review-bot-wait.sh`), a guide per tracker, and lessons from earlier runs in `references/`. | `/ship-ticket` |
-| `skills/ship-design/` | Design to shipped code, with a guide per design source | `/ship-design` |
-| `skills/release-notes/` | Release notes per locale | `/release-notes` |
-| `skills/graph/` | A large task as a graph of subagents | Only when you type `/graph` |
-| `skills/design-gate/` | The rule for everything a person sees: where values come from, who may say a screen matches, what counts as progress | Before any screen is built, changed or checked |
-| `hooks/` | Two guards (`guard_shell.py`, `guard_files.py`), a session start page, the builder's queue and clean-up, a check that copies of this setup are the same, and their tests (`test_setup.py`) | By themselves, through `settings.json` |
-| `bin/dev` | Builds, tests, runs and checks any project through its own commands (Makefile, package.json, Xcode, Gradle, Flutter, .NET, Cargo, Go, Python), or through `.claude/dev.json`; prints the result and the lines that failed; skips full tests that already passed on the same files; never deploys or cleans | `dev`, `dev test ios` |
-| `bin/heavy` | One queue for heavy jobs on the whole machine: two at a time, none below 10 GB of free disk | `heavy <command>` |
-| `bin/device` | The main simulators and emulators, and the ones made for one task | `device list`, `device new … --for <task>`, `device done <task>` |
-| `bin/clean`, `clean-kinds.json` | Sizes by kind, and deleting only the kinds you approved | `clean list`, `clean now` |
-| `bin/sync-setup` | Keeps several copies of the setup the same (your `~/.claude`, this kit, a team repository), keeps local parts local, and stops a private name on its way to a public copy | `sync-setup`, `sync-setup check` |
-| `skills/architecture/` | Choose or learn an architecture | Only when you type `/architecture` |
-| `output-styles/Concise.md` | Short replies that still keep every caveat and every piece of bad news | Every reply |
-| `CLAUDE.md` | Short global rules on writing, design first, the order of one task, reviews, tests, subagents, the second look, the machine, speed and artifacts, in a marked block | Every session |
-| `settings.json` | Only the keys you have not set: effort, compact window, workflow size, output style, a smaller skill listing budget once you have more than about 40 personal skills, a limit of three subagents at once, an approval prompt before any workflow, deny rules for key files, the hooks, and the model you pass. A hook you already have stays | Every session |
+| `kit:builder` | Builds one part with its tests, inside a closed list of files | Commits, leaves its list, or judges its own screens |
+| `kit:tester` | Works through a hand-test list on a device and returns a table with pictures | Changes code |
+| `kit:reviewer` | Reads a finished part against its contract, or a plan once before a big module | Edits |
+| `kit:scout` | Answers one question about a codebase and writes one fact file | Edits |
 
-The installer adds plugins only when you pass `--plugins`. It never adds MCP servers or skills by other authors.
+Each one names its own model and has a turn limit. Claude Code asks for the full name, so a rule or a brief says `kit:builder`, not `builder`.
 
-## Fit it to your project
+### Commands
 
-The skills are installed once and serve every project. Each project keeps its own facts in a small profile, which the skill writes with you on its first run there.
+They are on the PATH in every Claude Code session. They also have fixed addresses, `~/.claude/bin/<command>`, for your terminal, your scripts and your Makefile. A file of your own at one of those addresses is left alone.
 
-| Skill | Profile | What it holds |
+| Command | What it does |
+|---|---|
+| `dev` | Builds, tests, checks and runs any project through its own commands: Makefile, package.json, Xcode, Gradle, Flutter, .NET, Cargo, Go and Python. It runs one test or all of them, keeps the long output in a file, skips full tests that already passed on exactly the same files, and never deploys, releases or cleans. Where it guesses wrong, `dev init` writes `.claude/dev.json` for you to correct. |
+| `heavy <command>` | One queue for builds, suites and renders of every session on the machine. Two run at a time, and none starts below 10 GB of free disk. |
+| `device` | The simulators and emulators that every session reuses, and the ones made for one task. `device done <task>` removes those. |
+| `clean` | Sizes by kind, and deletes only the kinds you approved. Nothing is approved at the start. |
+| `sync-setup` | Keeps files the same in several folders when they must be copied, keeps local parts local, and stops a private name or a key on its way to a public copy. Most people never need it. |
+
+### Guards and hooks
+
+| Hook | When it runs | What it does |
 |---|---|---|
-| `/ship-ticket` | `.claude/ship-ticket/profile.md` | The tracker and how to reach it, state names, ticket key format, base branch, platforms, build and test commands, evidence folder, languages, usage data, review bot, and which model handles each ticket size |
-| `/ship-design` | `.claude/ship-design/profile.md` | The design source and how this session reads it, token and component locations, platforms, languages, build and test commands, evidence folder |
-| `/release-notes` | `.claude/release-notes/profile.md` | Where release notes live (store metadata or a changelog), in-app notes, languages, how to find the last release tag, the voice guide |
+| `guard_shell.py` | Before a shell command | Refuses a force push, a push to `main` where work goes through `develop`, thrown-away work, a skipped git hook, a pull request that goes round the project's own gate, a heavy job outside the queue, and a new device when one exists. It reads the command as the shell does, so a quoted word in a commit message is not a command. |
+| `guard_files.py` | Before an edit | Refuses edits to generated files and names what to edit instead. |
+| `session_start.py` | When a session starts | Says where the work stands: the branch, the files not committed, the page that names the next step, the parts `dev` can build, jobs in the queue and a disk that is nearly full. |
+| `builder_stop.py` | When a builder finishes | Tidies its scratch folder and hands it the next brief from its queue. |
+| `setup_stop.py` | When a turn ends | Does nothing unless you use `sync-setup`; then a turn that changed a shared file does not end while the copies differ. |
 
-- **Trackers:** `kit/skills/ship-ticket/references/trackers.md` says how to read, find, move, assign, comment on and label tickets in Jira, Linear, GitHub Issues and GitLab, how to cover any other tracker, and how to work from a `TICKETS.md` file with no tracker at all.
-- **Design sources:** `kit/skills/ship-design/references/design-sources.md` covers Figma, Pencil, a design made in Claude, HTML prototypes and live pages, Sketch, Penpot, Adobe XD and Framer, and the case where all you have is a picture. It ends with the unit conversions that are easy to get wrong.
-- **Same-named project skills:** if a project already has its own `ship-ticket` (or another skill of the same name), the installer skips the personal copy and says which project it protects.
-- **Rules:** `RULES.md` holds the working rules one product runs on, each with its reason, and the practices that kept a 536-note memory usable. Take the ones you agree with into your CLAUDE.md or `.claude/rules/`. `templates/rules/` has rule files that load only when matching files are touched, and `templates/project-CLAUDE.md` is a model for a project's CLAUDE.md.
+### Rules and settings
 
-## What the installer will and will not do
+- `kit/global-CLAUDE.md` is one page: writing, design first, the order of one task, reviews, tests, subagents, the second look, the machine, tokens, artifacts, recommendations and changes to the setup.
+- `templates/settings/README.md` gives the reason for each setting: a compact window of 400,000 tokens, effort `high`, three subagents at once, an approval before any workflow, and key files that no session may open.
+- `kit:Concise` is an output style for short answers that keep every caveat and every piece of bad news.
 
-- It prints its plan first. `--dry-run` stops there. Without `--yes`, it asks before applying.
-- It adds files you are missing. A file that differs from the kit's is left alone and marked KEEP, with the `diff` command to compare them.
-- It adds settings keys you have not set and never changes one you did. The skill listing budget is added only when you have more than about 40 personal skills. It warns about four settings that cost tokens: `ENABLE_TOOL_SEARCH=auto`, `CLAUDE_CODE_SUBAGENT_MODEL`, `advisorModel`, and a per-model `autoCompactWindow` that overrides the top-level one.
-- It puts the global rules in a marked block at the end of your CLAUDE.md. If your file already has a section with the same heading, it leaves the file alone and asks you to merge by hand.
-- Before any write, it copies `settings.json` and `CLAUDE.md` into `~/.claude/backups/harness-kit-<time>/`, with `ADDED.txt` (every file it added) and `RESTORE.md` (how to undo).
-- Run it a second time and it prints "Nothing to add or update".
-- It never removes anything, writes a secret, or starts an MCP server. To try it without touching your setup, pass `--target` with an empty folder. Plugins always install into your real setup, so `--plugins` with `--target` is refused unless you add `--dry-run`.
+## Your project
 
-`./install.sh --help` lists every option.
+The plugin is the same in every project. What belongs to one project stays in that project:
 
-## Requirements
+| File in the project | What it holds | Who writes it |
+|---|---|---|
+| `CLAUDE.md` | Its commands, hard rules, decisions and traps. Where it differs from the general rules, it wins. `templates/project-CLAUDE.md` is a model. | You |
+| `.claude/rules/*.md` | Rules that load only when matching files are touched: architecture, design system, languages, platform parity. `templates/rules/` has outlines. | You, or `/architecture` |
+| `.claude/dev.json` | What `dev` should run, when its own reading is not right | `dev init`, then you |
+| `.claude/ship-ticket/profile.md` | Tracker, branches, platforms, commands, devices, languages, and who merges | `/ship-ticket`, with you, on its first run |
+| `.claude/ship-design/profile.md` | Where the design is and how it is read, tokens, platforms, languages | `/ship-design`, the same way |
+| `.claude/release-notes/profile.md` | Where the notes live, languages, the voice | `/release-notes`, the same way |
+| `.claude/settings.json` | Commands that no session may run there. `templates/settings/project-settings.json` is a start. | You |
 
-- Claude Code. The kit was built on version 2.1.325 and checked against 2.1.335. Settings keys change between versions, so check the documentation before relying on one.
-- macOS or Linux. On Windows, `install.sh` needs WSL or Git Bash; that path has not been tried.
-- Python 3, for the installer's settings merge and the scripts.
-- The `gh` command-line tool, for pull requests and `review-bot-wait.sh`.
-- `scripts/start-from-keychain.sh` uses the macOS Keychain. On Linux, use your own secret store or an environment variable set outside the repository.
+`RULES.md` holds the working rules that one product runs on, each with its reason. Take the ones you agree with.
 
-**Privacy.** `scripts/usage-count.py`, `scripts/session-cost.py` and `scripts/memory-check.py` read files under `~/.claude` on your machine and print counts in your terminal. They send nothing anywhere.
+## A team
 
-## Where it comes from
+A rule that is copied into many repositories drifts, and nobody knows which copy is right. So a team's repository names this plugin and one exact version of it, and holds no copy.
 
-Since I started coding with AI, I have kept changing my setup, looking for the one that gives me the quality I want. Plain chat first. Then agents that edit the code. Then Spec Kit to write specs before code. Then Superpowers for planning, with UI skills on top for design. Now a graph of agents, with scripts for the rules that must hold. Each step fixed something the one before could not.
+1. In the repository, `.claude-plugin/marketplace.json` names the version:
 
-Newer models do much of what those layers did, and every layer costs tokens. So this kit keeps only what still earns its place on my own projects: a ticket instead of a plan file, a few agents with written briefs, one second look at the plan of a big module, and one review per change. I plan my work as tickets, the way I worked every day before AI, and the ship-ticket skill takes each one through the same flow.
+```json
+{
+  "name": "your-team",
+  "owner": { "name": "Your team" },
+  "plugins": [
+    {
+      "name": "kit",
+      "description": "The harness kit, at the version this team tested",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/mohammed-salah-zidane/claude-code-harness-kit.git",
+        "path": "kit",
+        "sha": "<the full 40 characters of the commit>"
+      }
+    }
+  ]
+}
+```
 
-The kit comes from one rebuild in November 2026 and has been kept in step with that setup since. The numbers behind each choice are summarised below; the logs themselves stay private.
+2. The repository's `.claude/settings.json` switches it on:
+
+```json
+{
+  "extraKnownMarketplaces": { "your-team": { "source": { "source": "directory", "path": "." } } },
+  "enabledPlugins": { "kit@your-team": true }
+}
+```
+
+3. Each person trusts the folder and runs this once in it: `claude plugin install kit@your-team --scope project`.
+
+A new version is a pull request that changes the `sha`, so the team sees it, tests it and can go back. A person who does not want the plugin switches it off with `claude plugin disable kit@your-team --scope local`. Someone who already has the kit for all their projects does the same there, because two plugins of one name do not both load.
+
+A plugin cannot bring a CLAUDE.md. Copy `kit/global-CLAUDE.md` into the repository if the team wants the general rules, name it in the repository's CLAUDE.md, and let `sync-setup` keep the two the same.
+
+## What the installer does and does not do
+
+- It prints its plan first. `--dry-run` stops there. Without `--yes`, it asks before it applies.
+- It installs the plugin first. When that fails, it changes nothing else.
+- It adds the settings you have not set and never changes one you did. It warns about four that cost tokens: `ENABLE_TOOL_SEARCH=auto`, `CLAUDE_CODE_SUBAGENT_MODEL`, `advisorModel`, and a compact window per model that wins over the general one.
+- When your CLAUDE.md already has a section with the same heading as the kit's rules, it leaves the file alone and tells you the line to add.
+- It copies `settings.json` and `CLAUDE.md` into `~/.claude/backups/harness-kit-<time>/` first, with a `RESTORE.md`.
+- A second run prints "Nothing to add or update".
+- It never writes a secret, starts an MCP server or removes a file of yours. `--target <folder>` tries all of it in a scratch folder.
+- `--plugins core` also installs three plugins by other people that help in any project. [Everything the original setup runs](docs/original-setup.md) lists them, with the MCP servers and skills that are used beside the kit.
 
 ## Why it works this way
 
-### Cost
+**1. On a long run, the cost is the context of each turn times the number of turns.** One large task, run as seven sessions, read about 7.0 billion cached tokens, because each session carried close to 500,000 tokens on every turn. So the compact window is smaller, unrelated tasks start in a clear conversation, and the state of long work is in files.
 
-**1. On a long run, cost is context size per turn times the number of turns.** One large task, run as seven full sessions, read about 7.0 billion cached tokens. Each session carried close to 500k tokens on every turn for thousands of turns, because auto-compact only starts near 967k on a 1M-context model. The cost came from how much each session carried, more than from how many sessions there were. So: set a smaller compact window, clear the conversation between unrelated tasks, and keep the state of long work in files.
+**2. What loads in every session is a budget.** CLAUDE.md holds what the code cannot say. Rules for one area load with the files they are about. Procedures are skills, which load when they are used. `/context` shows the result.
 
-**2. What loads in every session is a budget.** Keep CLAUDE.md to what cannot be read from the code: commands, decisions, gotchas, what you corrected twice. Put area rules in path-scoped files. Put procedures in skills, which load only when used. Trim the memory index. Check the result with `/context`.
+**3. Every step reads the whole conversation again.** Independent reads go together in one step. A build prints thousands of lines, so `dev` keeps them in a file and prints the result.
 
-**3. Keep the tools you use.** Let the logs decide: a plugin, skill or agent with no use goes. That machine's transcripts went back seven weeks; in them, 86 of 120 personal skills had never run, and nothing that did run needed them. A plugin that injects text into every session through hooks changes every reply, whether you wanted it that turn or not. Connect an MCP server only in the project that needs it, and prefer a command-line tool where one exists, because it adds nothing to the start-up prompt.
+**4. Two builds at once finish sooner than four.** Several sessions on one machine slow each other down, so heavy jobs wait in one queue.
 
-**4. Match the model and the effort to the job.** The strongest model at the highest effort on every turn was one of the measured costs. The setup now runs a strong main model at `high` effort and uses the strongest one once per big module.
+**5. Each check runs once, at the moment its result can no longer change.** Tests that run before the review's fixes run again after them. A review after every fix finds small things and starts new rounds. One batch, one quick review and one full run cover the same code.
 
-**5. Every step re-reads the whole conversation, so send reads together.** On one ticket, 260 of the lead's 647 steps held a single read command, each at about 177k cached tokens. Several files and searches in one step cost one step. On the next seven tickets the share was 20% to 36%; the lead model changed the same day, so the rule is not the only difference.
+**6. A script that refuses is worth more than a sentence.** A sentence is forgotten after a compaction. What must never happen is a guard or a deny rule. What needs judgment is one plain line, without capitals.
 
-**6. Measure before and after.** Two commands tell you most of it: `claude -p "/context"` for what loads at start-up, and `/usage` for where the tokens went.
+**7. The one who built it does not judge it.** A builder sees what it meant to build. So a screen counts as finished when somebody else compared it with its design in the running app.
 
-### Quality
+**8. A helper is for parallel work, for a small main context, or for an independent look.** It does not give a better answer than the main session. It gets a short contract, and its result is checked before anything is built on it.
 
-**7. One review per diff.** One `/code-review` at `high`, in a fresh context, read as a senior reviewer would: bugs, business logic, the product's key paths, the project's architecture and rules, maintainability and scale. Each finding is reported once. A diff that has not changed is not reviewed again. Its fixes are made in one batch, and one quick review reads that batch. An earlier version of this kit wrapped three passes in a `/review` command; the setup it comes from dropped the wrapper on 26 November 2026 and kept the one pass.
+**9. One second look, before a big module.** Until December 2026 this was Claude Code's built-in advisor, called at three points. Each call reads the whole conversation again. Now one fresh reviewer reads only the plan, once.
 
-**8. Claim only what you ran.** A bug is confirmed from the code: the path a person takes to it, with `file:line`. Its test is written to fail on today's code and runs once, with the rest. A change a person can see is hand tested on a device, with screenshots kept. Anything not run is written "not run", with the reason.
+**10. Nobody waits while other work remains.** Devices are made ready while the tests run. A question is written down, everything that does not depend on it is finished, and the questions go out once, each with a recommended answer. On one task of the size of a release, 464 minutes went to waiting for answers.
 
-**9. Write judgment calls in prose, and put rules that must never bend in hooks or deny rules.** Capitals, "don't be lazy" and "think hard" no longer help: current models follow a plainly worded line, and tend to over-apply an emphasized one. If a rule keeps being missed, the file is too long or the rule belongs in a hook.
+**11. A recommendation starts from the market.** It says how leading comparable products handle the same choice, with sources, and where the recommendation is behind one of them. What is not documented stays unknown.
 
-**10. The architecture is chosen or learned, then written down and checked.** This kit ships no architecture. `/architecture` picks one with you for a new project, from the platform's current guidance and your product's needs. For an existing project it reads the code, writes down the architecture that is already there, and lists where the code leaves it. Either way the result is one contract file, plus checks that print nothing when the code conforms: the build where it can enforce a boundary, audit searches, the review, and a hook for the few patterns worth blocking.
+**12. One source, read in place.** Until 24 December 2026 this setup was copied into three places, and a script kept 28 files the same. Now the plugin is read where it lives, and a team fixes the version it tested.
 
-**11. No secret sits in a project file.** Keys go in the system keychain or in an environment variable set outside the repository.
-
-### Flow
-
-**12. Use a subagent for parallel work, to keep the main context small, or for a check by someone who did not write the code.** It will not give a better answer than the main session would. A single helper gets a short contract (goal, files to read, files it may change, exit checks, a reply of at most 15 lines), its own model and turn limit, and its result is checked before anything is built on it. Several helpers on one task run as `/graph`, where each node gets a fuller eight-line contract. Hand tests on two platforms go to two testers at the same time; they never share a device.
-
-**13. One second look, before a big module.** A fresh reviewer on the strongest model reads only the plan and the list of designs and answers in ten lines: what is missing, what is in the wrong order, what will be built twice. The lead writes down what it found, so that after three modules you can see whether it earns its place. Until December 2026 this was the built-in advisor, called at three points; each call re-reads the whole conversation, and it was dropped on 23 December.
-
-**14. A procedure you repeat becomes a skill with phases, gates and a log.** Each phase names the proof it needs. The log is ticked after each phase, so a new session, or the same one after a compaction, continues without repeating work. Lessons from earlier runs live in a reference file with one heading per lesson, and only the matching ones are read. After a compaction a skill keeps only its first 5,000 tokens, so the rules go at the top. A skill that outgrows that keeps its flow, rules and stop conditions in the main file and moves each group of phases to a file of its own, read when that phase starts.
-
-**15. Use the waits, and let nobody wait for the lead.** A build, a test suite and a helper each leave the lead idle: the devices are made ready while the tests run, and each platform's hand test runs at the same time. In a graph run the lead keeps two briefs ahead in each builder's queue folder, and a hook hands over the next one. The tests run after the review's fixes, not beside the review: a suite that ran before the fixes has to run again.
-
-**16. Never wait for a person while other work remains.** A question is written down, everything that does not depend on it is finished, and the questions go out once, each with a recommended answer. On one release-size task, 464 minutes went to waiting for answers. This does not pass an approval the owner keeps: it means the rest is done when the answer comes.
-
-**17. After a fix, run again only what the fix touches.** The failed cases and the cases that exercise the changed code, in one batch per platform, sent back to the tester that already knows the screens. A scenario that passed on code that did not change proves nothing a second time.
-
-**18. Recommendations start from the market.** Before recommending an answer, or asking a question with a recommended answer, look at how the leading competitors and comparable products handle the same choice, with sources. Recommend what competes with them or beats them, and say where the recommendation trails one and why. Undocumented behaviour stays unknown. Measured data still decides what ships.
-
-## What has been measured and what has not
+## What was measured and what was not
 
 | Claim | Status |
 |---|---|
-| Start-up prompt, headless: 65.8k down to 60.0k tokens, about 9% | Measured with headless cold prompts before and after. |
-| Plugins, skills and permission rules removed (table below) | Counted. |
-| About 7.0 billion cached tokens for one large task | Measured from that task's transcripts, before the rebuild. |
-| One two-platform ticket, 4.4 hours in and not yet finished: the lead made 647 calls at about 177k cached tokens each, 260 of those steps held a single read command, 13 compactions took 37 minutes, and the hand test was the longest phase | Measured from that run's transcript on 3 December 2026, with `ship-metrics.py`. |
-| One release-size task: 11 hand-test runs took 912 minutes of tester time, and 464 minutes went to waiting for the owner's answers | Measured the same way. |
-| First call of a session, same project and day: 54.0k tokens for a headless `claude -p` run, 76.7k for an editor-panel session | One comparison, read from the two transcripts. The model differed as well, so the cause is not isolated. |
-| The 3 December flow on the next seven tickets: steps holding a single read were 20% to 36% of the lead's calls, against 52% on the release-size task and 40% (the 260 of 647 above) on the ticket measured before the change | Measured on 5 December with `ship-metrics.py`. Not a clean comparison: the lead model changed the same day, and several tickets shared sessions and hours, so the lead's figures overlap. |
-| Same seven tickets: context per call rose from about 190k to about 230k cached tokens, and compactions fell from 1.0 to 1.2 per 100 lead calls to 0.6 to 0.8 | Measured. Sessions started from that day compacted near 366k; one started the day before kept 265k with the same models. The per-model compact window was `"auto"`, which wins over the top-level 300k; it was set back to 300k per model on 5 December, and `/context` confirms the window. Why sessions before that day kept 265k is not established. |
-| Same seven tickets: a hand test still took at least 2 to 11 tester runs (26 to 218 minutes; only runs whose brief names the ticket are counted), and waiting for the owner took 189 to 1,037 minutes a ticket, most of the wall time | Measured. Recorded causes: case lists written against controls the build did not have, answers that arrived after the pull request, review-bot fixes sent to the devices after each round. The skill now carries a rule for each. |
-| The device helper in 48 tester runs: 3,100 shell steps, of which 535 still tapped with raw tools and 660 still held a fixed sleep; a plain tap was used twice as often as tap-and-wait, each followed by its own screen read | Measured, not split by platform. A plain tap now prints the new screen itself; that change has run on an iOS simulator only. |
-| `install.sh` | Run on 7 December 2026 against scratch folders, never a live `~/.claude`: an empty folder; a second run ("Nothing to add or update", no backup); a changed agent file (KEEP, left alone); a changed rules block in CLAUDE.md (replaced, old file backed up); a folder with its own settings and a CLAUDE.md whose heading clashes (keys added, file left alone); a CLAUDE.md with no clash (appended); a project with its own `ship-ticket` (skipped); a settings file with the three costly settings (three warnings); `--plugins` with `--target` (refused); and over 40 skills (listing budget added). Three bugs found that way were fixed. The plugin install commands were planned, not run. |
-| Use counts in [Everything the original setup runs](#everything-the-original-setup-runs) | Counted with `usage-count.py` over 7 November to 7 December 2026. |
-| `memory-check.py` | Run on the original setup's memory folder: 536 notes, a 160-line index with 30 lines over 150 characters, 12 notes no index listed, no dead links. |
-| Wall-clock saving of the new flow | Not measured: there is no like-for-like pair of tickets. |
-| The changes of 23 December 2026: the queue for heavy jobs, the builder's queue folder, the guards, cleaning by script, review before the tests, fixes in one batch | Each script has tests that pass (`kit/hooks/test_setup.py`). The time they save is not measured yet. Two heavy jobs at a time is a starting number. |
-| Lower cost on long runs from the compact window, short helper replies and `high` effort | Not measured yet. It is expected from where the cost was; the next large task will show it. |
-| The four agents and the four scripts | Installed on that machine. The agents pass `claude plugin validate`, and the scripts run there. |
-| `/ship-ticket`, `/ship-design` and `/release-notes` | The private versions ran 107, 9 and 7 times in that month. These versions, rewritten to read a project profile and to work with any tracker and any design source, have not yet run end to end. The device helper is the live one. |
-| `/graph`, `/architecture` and the setup prompt | Written and checked, not yet run end to end. A fresh Claude session reviewed the setup prompt, and its findings were fixed. |
-
-## What the original rebuild changed
-
-| | Before | After |
-|---|---|---|
-| Plugins | 26 | 8 |
-| Personal skills | 120 | 34 kept, plus three written for this kit |
-| Permission allow rules | 678 | 176 |
-| Auto-compact window | about 967k | 300k for the main session, 200k for agents |
-| Effort | `xhigh` on every model | `high` |
-| Start-up prompt, headless | 65.8k tokens | 60.0k, with the subagent tools now loaded |
-| Largest procedure skill | 91KB in one file | 58KB, with its lessons in a reference file |
-
-Three traps it found on the way:
-
-- `ENABLE_TOOL_SEARCH=auto` stops deferring tools once few MCP servers are connected, and loads every tool definition up front: 118k tokens in one run. Leave it unset.
-- A per-model compact window wins over the top-level one. With every model's entry under `modelSettings` set to `"auto"`, the 300k window was ignored and sessions compacted near 366k for two days; each call carried about a quarter more context. Set the per-model value, and check with `/context`, which shows the window in use.
-- The skill listing is capped at 1% of the context window. Removing skills does not shrink it until the total is under the cap, although the remaining skills do get their full descriptions back. `skillListingBudgetFraction` lowers the cap.
-
-## Everything the original setup runs
-
-This is the whole setup the kit comes from, global and per project, with the one thing worth knowing about each. It is a record of what one developer runs for a mobile app on iOS and Android, with its website, store listings and videos. It is not a list to install: run `scripts/usage-count.py` on your own logs and let your numbers decide.
-
-"Runs" are counted with `scripts/usage-count.py` from the transcripts on disk, 7 November to 7 December 2026: the times the model invoked a skill plus the times it was typed as a command, old and new names summed. The rebuild was on 23 November, so the first 16 days include tools removed since. For an MCP server, the number is tool calls. A dash means the tool leaves no countable trace, or was not counted.
-
-### The kit
-
-| Item | What it does | The one thing to know | Runs |
-|---|---|---|---|
-| `/ship-ticket` | One ticket in, one proven pull request out | Installed once for every project; each project keeps a profile it writes with you on the first run. Works with Jira, Linear, GitHub Issues, GitLab, another tracker or a ticket file (`references/trackers.md`). | 107 |
-| `/ship-design` | A design becomes shipped code on every platform | Reads values through the design source's own reader (Figma, Pencil, a design artifact made in Claude, a prototype, an export), never from a screenshot (`references/design-sources.md`). | 9 |
-| `/release-notes` | Release notes for every locale | Keeps only what a person would notice or the business depends on, and writes every locale folder that exists. | 7, the private version |
-| `/graph` | A large task as a graph of subagents | Only you start it. Each node gets a light gate; the reviewer, the review, tests and hand test run once at the end. | 2 |
-| `design-gate` | The rule for everything a person sees | Added on 23 December 2026. A screen counts as done when somebody who did not build it passed it in the running app. | – |
-| Hooks, `dev`, `heavy`, `device`, `clean`, `sync-setup` | Guards, one command for builds and tests, the queue for heavy jobs, devices, cleaning, copies of the setup kept the same | Added on 23 December 2026. | – |
-| `/architecture` | Chooses or learns a project's architecture | Writes one contract file and checks that print nothing while the code conforms. | 0 |
-| `builder`, `tester`, `scout`, `reviewer` | The four subagents | Each names its own model and replies in at most 15 lines; the tester never fixes code. | 243, 201, 75, 28 |
-| `Concise` output style | Short replies | Fewer words, never fewer caveats: bad news and what was not verified stay. | – |
-| Scripts | Usage count, session cost, memory check and a Keychain launcher in `scripts/`; a device helper, a run timer and a review-bot wait inside `ship-ticket` | The four in `scripts/` run from the kit folder and are not installed; the other three install with the skill. Each file's first lines say how to run it. | – |
-
-### Plugins
-
-All from the official marketplace (`anthropics/claude-plugins-official`) except Firebase (`firebase/firebase-tools`). `install.sh --plugins core` installs the first three, `--plugins all` all eight.
-
-| Plugin | Scope | The one thing to know | Runs |
-|---|---|---|---|
-| `claude-md-management` | Every project | Audits CLAUDE.md files against the code and proposes fixes; `revise-claude-md` saves a session's lessons into them. | 5 |
-| `frontend-design` | Every project | Design direction for new interfaces. The original also keeps a personal copy of the skill; both are counted. | 36 |
-| `playwright` | Every project | A headless browser for checking pages and reading computed styles, with no login. | 868 calls |
-| `swift-lsp` | Every project | Definitions, references and diagnostics through `sourcekit-lsp` from Xcode, which saves file reads. | – |
-| `atlassian` | Every project | Jira and Confluence after a sign-in. The account's own Atlassian connector is switched off in that project, so the tools load once. | 1,319 calls |
-| `firebase` | Every project | Firestore, Auth, Crashlytics, Remote Config and deploys through the Firebase CLI's login. With several Firebase projects, name the project in every call. | 215 calls |
-| `cloudflare` | Every project | Workers and the developer platform. Its MCP server needs a sign-in in `/mcp` before it answers; it was not signed in during the window. | 0 calls |
-| `amplitude` | One project: enabled in that project's `.claude/settings.local.json`, off globally | Its skills ran 0 times; the analytics work went through the project's Amplitude MCP server below. | 0 |
-
-### MCP servers
-
-| Server | Where it is set, and how to add it | The one thing to know | Calls |
-|---|---|---|---|
-| XcodeBuildMCP | Project `.mcp.json`. `npm install -g xcodebuildmcp`, then `claude mcp add --scope project XcodeBuildMCP -- xcodebuildmcp mcp` | Check its session defaults before the first build. Only the simulator tools are on by default. | 464 |
-| App Store Connect | Project `.mcp.json`. The `@ryaker/appstore-connect-mcp` server, started through `scripts/start-from-keychain.sh` | Its API key is read from the Keychain at start, so the committed `.mcp.json` holds no secret. | 78 |
-| Amplitude | Project `.mcp.json`. `claude mcp add --scope project --transport http Amplitude https://mcp.amplitude.com/mcp` | Signs in with OAuth. Look up the real event names before filtering, and filter out test devices. | 665 |
-| GitHub | User scope. `claude mcp add --scope user --transport http github https://api.githubcopilot.com/mcp/`, then set a `headersHelper` that prints `{"Authorization":"Bearer <token>"}` from `gh auth token` | The token is read from `gh` at start, never stored in the config. Most GitHub work goes through `gh`, which adds nothing to the start-up prompt. The server is kept for review threads and bot reviews. | 218 |
-| Pencil | User scope. Ships with the Pencil desktop app; point the command at the binary inside the app | `.pen` files are encrypted, so only this server reads them. Some plans meter its use. | 385 |
-| Remotion documentation | User scope. `claude mcp add --scope user remotion-documentation -- npx -y @remotion/mcp@latest` | Documentation lookup for video work only. | 0 |
-| Atlassian, Firebase, Playwright, Cloudflare | Come with their plugins | See the plugin table. | above |
-| Claude in Chrome | The browser extension | Drives your own Chrome, with your sign-ins. Load its tools in one batch. | 1,895 |
-| The Claude desktop app's tools | The desktop app: simulator control, its own browser, session tools | Exist only when Claude Code runs inside the desktop app. | 5,841 simulator, 3,380 browser |
-| Claude artifacts | The claude.ai account | Publishes pages and reads design artifacts; it is `/ship-design`'s reader for designs made in Claude. | 388 |
-| Account connectors | The claude.ai account | Figma, Gmail, Google Drive and a second Atlassian are switched off per project in `~/.claude.json` (`disabledMcpServers`), so their tools never load there. Google Calendar is connected and needs a sign-in. The Cloudflare connector took the window's 3 Cloudflare calls. | 3 Cloudflare |
-
-### Skills by other authors
-
-Not included in this kit; install them from their source. A source marked "not recorded" was not written down when the skill was installed; search for the name. Where a skill names its family in its own text, that is given.
-
-| Skill | The one thing to know | Source | Runs |
-|---|---|---|---|
-| `ui-ux-pro-max` | Take its UX, accessibility and chart rules; never its generated palettes or fonts, which make every product look the same. | not recorded | 68 |
-| `apple-design` | Reviews a design against Apple's guidelines. | `emilkowalski/skills` | 23 |
-| `rocketsim` | Drives the iOS simulator by element id, with a screen hash that refuses a tap on a screen that changed. The skill ships inside the RocketSim app. | RocketSim app | 19 |
-| `ponytail-review` | Looks only for code to delete or simplify. Out of the review flow since 26 November 2026; kept for a clean-up pass. | ponytail plugin by Dietrich Gebert (MIT), one file | 98 |
-| `copywriting`, `copy-editing`, `content-strategy` | Marketing copy. App copy follows the sibling-strings rule in `RULES.md` instead. | `coreyhaines31/marketingskills` | 26, 5, 5 |
-| `market-research` | Research with sources and a decision at the end. | not recorded | 16 |
-| `apple-hig-designer` | Native components that follow Apple's guidelines. | `jamesrochabrun/skills` | 5 |
-| `app-store-optimization` | Store listing research and tracking. | not recorded | 5 |
-| `naming` | Names from a metaphor, checked for availability. | `glacierphonk/naming` | 4 |
-| `hyperframes` | Video compositions in HTML. | `heygen-com/hyperframes` | 4 |
-| `stop-slop` | Removes machine-sounding patterns from prose. | `hardikpandya/stop-slop` (MIT) | 3 |
-| `impeccable`, `audit` | Design quality passes; `audit` scores findings P0 to P3. | `pbakaus/impeccable` | 2, 1 |
-| `adapt`, `arrange`, `onboard`, `teach-impeccable` | The same family: layouts across sizes, spacing and rhythm, onboarding and empty states, and a one-time design-context setup. | impeccable family, by their own text | 0, 1, 2, 1 |
-| `emil-design-eng` | Polish and motion decisions. | `emilkowalski/skills` | 2 |
-| `make-interfaces-feel-better` | The small details that make an interface feel finished. | not recorded | 2 |
-| `perfetto-trace-analysis`, `r8-analyzer` | Root cause from a Perfetto trace; redundant R8 keep rules. | `android/skills` | 2, 1 |
-| `android-cli`, `adaptive` | Google's `android` command-line tool; layouts that adapt to window size. | `android/skills` | 1, 0 |
-| `styles` | The Jetpack Compose Styles API. | not recorded | 1 |
-| `remotion-best-practices`, `remotion-to-hyperframes` | Video in React, and porting it to HyperFrames. | `remotion-dev/skills`, `heygen-com/hyperframes` | 2, 2 |
-| `ai-video-generation`, `ai-avatar-video` | Generated video through the inference.sh command-line tool, which needs its own account. | `101-skills/superpowers` | 2, 0 |
-| `ios-architect` | A broad iOS architecture reference: ask it for a decision, not a template. | not recorded | 1 |
-| `ios-dead-code-cleanup`, `android-dead-code-cleanup` | Gated dead-code removal (Periphery on iOS, every R8 flavour on Android), run through the `/ios-dead-code` and `/android-dead-code` commands. | not recorded | 1, 1 |
-| `archify` | Validated architecture and flow diagrams. | `tt-a1i/archify` | 1 |
-| `ads-apple` | A read-only audit of Apple Ads and attribution. | `agricidaniel/claude-ads` | 1 |
-| `localization` | Store-listing localization; other skills call it. | `appeeky/aso-skills` | 0 |
-| `material-3`, `mobile-android-design` | Material 3 and Compose patterns. | `hamen/material-3-skill`, `wshobson/agents` | 0, 0 |
-| `hyperframes-cli`, `hyperframes-media`, `hyperframes-registry`, `product-launch-video` | The rest of the HyperFrames family. | `heygen-com/hyperframes`; not recorded for `hyperframes-media` | 0 each |
-| `analytics-tracking`, `competitor-alternatives` | Tracking plans; comparison pages. | not recorded | 0, 0 |
-
-Twelve of these had no run in the window (the rows with 0). They stay installed because they cost almost nothing until used: the skill listing is capped (`skillListingBudgetFraction`).
-
-### Skills that come with Claude Code or the claude.ai account
-
-| Skill | The one thing to know | Runs |
-|---|---|---|
-| `/code-review` | The one review per diff, at `high`. | 157 |
-| `workflow-authoring` | Loaded before writing a workflow script; a workflow still runs only when you ask for one. | 39 |
-| `deep-research` | Long research with sources. | 8 |
-| `dataviz` | Read before drawing any chart. | 3 |
-| `skill-creator` | Writing and testing a new skill. | 2 |
-| `update-config` | Settings, permissions and hooks in `settings.json`. | 2 |
-| `chrome-browser`, `docs` | The Chrome browser; living documents. | 2, 1 |
-| `/simplify`, `/security-review`, `/init`, `/loop`, `/schedule`, `/fewer-permission-prompts`, `/ship`, `/steward`, `claude-api`, `run`, `docx`, `pdf`, `pptx`, `xlsx` | Available when needed. `/ship` and `/steward` start only when you type them. | 0 each |
-
-### Commands and hooks
-
-| Item | Scope | The one thing to know |
-|---|---|---|
-| 25 release commands (`/full-release`, `/beta`, `/submit-review`, `/finish-release`, `/whats-new` and their Android twins) | One project | Thin wrappers over Fastlane lanes; the lanes hold the logic and the safety checks. Not included, because each wraps one project's Fastfile. Runs: `/full-release` 10, `/finish-release` 8, `/android-finish-release` 6, `/android-full-release` 5, `/cancel-resubmit` 3, `/android-cancel-resubmit` 2. |
-| `/ios-dead-code`, `/android-dead-code` | Every project | Start the dead-code skills with the right verification gates. |
-| One `PreToolUse` hook on Edit and Write | One project, by a path check inside it | Blocks a few Swift patterns that the project's rules forbid. Not included: `/architecture` sets up the hook your own rules need. |
-
-### Command-line tools the flow relies on
-
-| Tool | The one thing to know |
-|---|---|
-| `gh` | Pull requests, reviews and issues with no MCP cost. |
-| `cgc` (CodeGraphContext) and `ast-grep` | Search before writing: who calls what, and every place a pattern occurs. The "no duplicates" rule depends on them. |
-| `rocketsim`, `axe` | Drive the iOS simulator: read the screen, tap, type. |
-| `adb` and Google's `android` tool | The same on Android emulators. |
-| `xcodegen` | The Xcode project is generated from YAML and never edited by hand. |
-| `fastlane` | Releases. On Apple silicon, run it from a native Ruby, not under Rosetta. |
-| `firebase` | Rules, indexes and config, deployed to each Firebase project by name. |
-| `jq`, `python3` | The kit's scripts and the settings merge. |
-
-### Removed in the rebuild, and why
-
-- **Three plugins that acted through hooks on every session:** superpowers (a skill check before every reply), caveman (a compressed talking style on every prompt) and ponytail's standing mode (a minimal-code persona in every session and subagent). All three do what they promise, and many people like them. In this setup their always-on text cost more than it gave, so they went; ponytail's review skill was kept as a single file.
-- **Plugins that duplicated a built-in command or another plugin:** a review toolkit, a review plugin, a simplifier, a second copy of a cloud plugin, and copies of skills that also arrive through the account.
-- **86 personal skills with no run in the logs:** twenty skills for delegating to other coding tools, skills for platforms not in use, an SEO set, most of a design family.
-- **Old agents with "use proactively" descriptions.** The four kit agents replaced them.
-- **MCP servers that failed to connect in every session,** and four that were global but used in one project or none.
-- **A test tool no longer in use,** with its flows, scripts and shell profile lines.
-- **About 500 one-off or risky permission rules.**
+| What the kit adds to the start of a session: under 4,000 tokens (its rules, four agents and four listed skills) | Measured with `/context` in an empty project on 24 December 2026, Claude Code 2.1.354. The same session holds about 27,000 tokens of Claude Code's own. |
+| A helper starts at 9,700 to 12,500 tokens | Measured on 23 December 2026, one start of each agent. |
+| The plugin works in an empty project | Tested on 24 December 2026 in fresh sessions: `/graph` and `design-gate` by their plain names, all four agents, a builder that took its second brief from the queue, a build outside the queue refused, the first lines of a session, and the rules. |
+| `dev` on real projects | Run on 23 and 24 December 2026: an iOS app and an Android app (builds), a Flutter app (2,855 tests in 6 minutes), a website (602 tests), a proxy worker (177 tests) and a .NET API (build). |
+| The installer | Seven tests with a stand-in for the `claude` command, and one real install into a scratch folder on 24 December 2026. |
+| The guards, hooks and commands | Tested by `kit/hooks/test_setup.py`, in throwaway folders. |
+| About 7.0 billion cached tokens for one large task | Measured from that task's transcripts, before the rebuild of November 2026. |
+| One ticket on two platforms: 647 calls by the lead at about 177,000 cached tokens each, 260 of them a single read | Measured from its transcript on 3 December 2026. On the next seven tickets the share of single reads was 20% to 36%. The lead's model changed on the same day, so the rule is not the only difference. |
+| One task of the size of a release: 912 minutes of tester time, 464 minutes of waiting for answers | Measured the same way. |
+| The time this flow saves | Not measured. There is no pair of tickets that could be compared. |
+| Two heavy jobs at a time | A starting number, not a measured best. |
+| `/kit:ship-ticket`, `/kit:ship-design`, `/kit:release-notes` | The versions of one app ran 107, 9 and 7 times in a month. These general versions have not run from start to end yet. |
+| `/kit:architecture` and the setup prompt | Written and checked, not run from start to end yet. |
+| Windows | Not tried. |
 
 ## What is in the folder
 
 | Path | What it is |
 |---|---|
-| `install.sh` | The installer: plan, ask, back up, add what is missing. |
-| `SETUP-PROMPT.md` | The prompt that has Claude measure your setup, propose one plan, clean up, install the kit, fit each project, verify and report. |
-| `kit/` | What goes into `~/.claude`: four agents, five skills, the global rules (`global-CLAUDE.md`) and the Concise output style. |
-| `RULES.md` | The working rules one product runs on, each with its reason, with the stack and the architecture taken out, and the practices that keep a large memory useful. |
-| `templates/project-CLAUDE.md` | A model for a project's CLAUDE.md. |
-| `templates/rules/` | Rule files that load only when matching files are touched: an architecture outline for Claude to fill, and templates for a design system, localization and platform parity. |
-| `templates/settings/` | The settings values, with the reason for each. |
-| `scripts/` | Four scripts: count which skills, agents and MCP servers you really use (`usage-count.py`); measure what a session cost (`session-cost.py`); check a memory folder for size and drift (`memory-check.py`); start an MCP server with its key read from the macOS Keychain (`start-from-keychain.sh`). |
+| `kit/` | The plugin: `agents/`, `skills/`, `hooks/`, `bin/`, `output-styles/`, and the rules in `global-CLAUDE.md`. |
+| `.claude-plugin/marketplace.json` | Makes this folder a marketplace, so Claude Code can install the plugin from it. |
+| `install.sh`, `scripts/install.py` | The installer. |
+| `SETUP-PROMPT.md` | The prompt that has Claude measure, clean up and fit your setup. |
+| `RULES.md` | The working rules of one product, each with its reason. |
+| `templates/` | A model CLAUDE.md for a project, outlines for its rules, and the settings with their reasons. |
+| `docs/original-setup.md` | Every plugin, MCP server, skill and tool the original setup uses beside the kit, with use counts, and what its rebuild changed. |
+| `scripts/` | Four more scripts: which skills, agents and MCP servers you really use (`usage-count.py`), what a session cost (`session-cost.py`), the size and drift of a memory folder (`memory-check.py`), and an MCP server started with its key from the macOS Keychain (`start-from-keychain.sh`). They read files on your machine and send nothing anywhere. |
+
+## Changing the kit
+
+Change it here and nowhere else. A change works in the next session, or after `/reload-plugins`. Before a push, run both test files; each takes under a minute:
+
+```bash
+python3 kit/hooks/test_setup.py
+```
+
+```bash
+python3 scripts/test_install.py
+```
+
+`claude plugin validate .` checks the plugin's own files. After each new Claude model, read the kit again and take out what the model no longer needs.
 
 ## Words used here
 
 | Word | Meaning |
 |---|---|
-| Subagent, helper | A second Claude that Claude Code starts inside your session, with its own fresh context. It does one job and returns a short reply. |
-| Contract | The written brief a subagent gets: its goal, what to read, which files it may change, the checks that prove it is done, and how long its reply may be. |
-| Graph run (`/graph`) | One large task split into subagents, called nodes, each with a contract. The lead session checks each node's result at a gate before building on it. |
-| Advisor | A stronger model that Claude Code can consult during a session, set with `advisorModel`. This kit does not use it. |
-| Second look | One reading of a big module's plan by a fresh reviewer on the strongest model, before the first builder starts. |
-| Hook | A script Claude Code runs by itself at a fixed moment, such as before a command. It can refuse the command. |
-| Compact window | The context size at which Claude Code summarises the conversation to make room. |
-| Profile | A small file in a project that tells an installed skill how that project works: its tracker, branches, commands and platforms. |
-| Hand test | A person-style test of a change on a simulator, emulator or browser, with screenshots kept as evidence. |
+| Plugin, marketplace | A folder of skills, agents, hooks and commands that Claude Code loads together, and the list it is installed from. |
+| Subagent, helper | A second Claude that Claude Code starts inside your session, with its own fresh context. It does one job and returns a short answer. |
+| Contract, brief | What a helper gets in writing: its goal, what to read, which files it may change, the checks that prove it is done, and how long its answer may be. |
+| Lead | The main session of a `/graph` run. It plans, checks and commits. |
+| Hook, guard | A script that Claude Code runs by itself at a fixed moment. A guard is a hook that can refuse. |
+| Compact window | The size at which Claude Code shortens the conversation to make room. |
+| Profile | A small file that tells a skill how one project works. |
+| Hand test | A test of a change as a person would do it, on a simulator, an emulator or a browser, with pictures as evidence. |
 
 ## Sources and credit
 
-- Claude Code documentation: [best practices](https://code.claude.com/docs/en/best-practices.md), [costs](https://code.claude.com/docs/en/costs.md), [subagents](https://code.claude.com/docs/en/sub-agents.md), [skills](https://code.claude.com/docs/en/skills.md), [advisor](https://code.claude.com/docs/en/advisor.md), [workflows](https://code.claude.com/docs/en/workflows.md), [model configuration](https://code.claude.com/docs/en/model-config.md).
+- Claude Code documentation: [plugins](https://code.claude.com/docs/en/plugins/overview.md), [best practices](https://code.claude.com/docs/en/best-practices.md), [costs](https://code.claude.com/docs/en/costs.md), [subagents](https://code.claude.com/docs/en/sub-agents.md), [skills](https://code.claude.com/docs/en/skills.md), [hooks](https://code.claude.com/docs/en/hooks.md), [model configuration](https://code.claude.com/docs/en/model-config.md).
 - The graph pattern is Anthropic's orchestrator-workers pattern under a newer name. Two readable write-ups: [Graph Engineering with Claude Code](https://www.aibuilderclub.com/blog/graph-engineering-with-claude-code) and [five composable patterns](https://www.qawolf.com/blog/how-to-implement-graph-engineering-5-composable-patterns).
-- Skills, plugins and MCP servers by other authors, named in this README, belong to their authors and are not included here.
+- Plugins, skills and MCP servers by other authors that this repository names belong to their authors, keep their own licences, and are not included.
 
 ## Feedback and contributions
 
-If you run it, open an issue with the "Share your results" template: your start-up numbers before and after, and anything the installer or the prompt got wrong on your machine. Real numbers from other setups are what this kit needs most.
-
-Pull requests that fix a wrong claim, a settings key that has changed, or a step that failed on your machine are welcome. Please name the Claude Code version you used.
+If you run it, open an issue with your start-up numbers before and after, and anything the installer or the setup prompt got wrong on your machine. Pull requests that fix a wrong claim, a setting that has changed or a step that failed are welcome. Please name the Claude Code version you used.
 
 ## Licence
 
-MIT, see `LICENSE`. Skills, plugins and MCP servers named in this README belong to their authors and keep their own licences.
+MIT, see `LICENSE`.
