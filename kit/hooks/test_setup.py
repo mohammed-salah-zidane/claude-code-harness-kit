@@ -73,7 +73,9 @@ class Guards(Setup):
         self.write(".claude/bin/heavy")
         self.check(["xcodebuild -scheme App build", "cd android && ./gradlew assembleDebug", "FOO=1 ./gradlew testDebugUnitTest", "Blender -b file.blend -a"],
                    ["~/.claude/bin/heavy xcodebuild -scheme App build", "~/.claude/bin/heavy ./gradlew test", "xcodebuild -list", "xcodebuild -version",
-                    "./gradlew --stop", "./gradlew tasks", "grep xcodebuild Makefile", "flutter analyze"])
+                    "./gradlew --stop", "./gradlew tasks", "grep xcodebuild Makefile", "flutter analyze",
+                    "python3 - <<'E'\npage = \"cd a && ./gradlew test\"\nE"])
+        self.check(["python3 - <<'E'\nprint(1)\nE\n./gradlew test", "bash <<'E'\n./gradlew test\nE"], ["cat > a.py <<'E'\nx = 'a && xcodebuild test'\nE"])
 
     def test_without_the_queue_nothing_changes(self):
         self.check([], ["xcodebuild -scheme App build", "xcrun simctl create Test x"])
@@ -185,6 +187,17 @@ class Clean(Setup):
         self.run_it(BIN / "clean", "now", CLEAN_KINDS=str(kinds))
         self.assertEqual(left(), ["c.app", "keep.app"])
 
+    def test_work_inside_an_old_folder_keeps_it(self):
+        old = time.time() - 9 * 86400
+        for name in ("busy", "idle"):
+            path = self.write(f"dd/{name}/deep/file")
+            for p in (path, path.parent, path.parent.parent):
+                os.utime(p, (old, old))
+        self.write("dd/busy/deep/file", "new")
+        kinds = self.write("kinds.json", json.dumps({"never": [], "kinds": [{"name": "dd", "what": "x", "globs": ["~/dd/*"], "older_days": 7, "approved": True}]}))
+        self.run_it(BIN / "clean", "now", CLEAN_KINDS=str(kinds))
+        self.assertEqual([p.name for p in (self.home / "dd").iterdir()], ["busy"])
+
 class Heavy(Setup):
     def test_two_at_a_time_and_the_exit_code(self):
         began = time.time()
@@ -196,13 +209,188 @@ class Heavy(Setup):
         self.assertEqual([j.wait() for j in jobs], [0, 1, 2])
         self.assertGreater(time.time() - began, 2.8)
 
+    def test_dev_tells_the_wait_from_the_run(self):
+        (self.home / ".claude/bin/heavy").write_text((BIN / "heavy").read_text())
+        (self.home / ".claude/bin/heavy").chmod(0o755)
+        self.write("app/.claude/dev.json", json.dumps({"parts": {"a": {"dir": ".", "build": "true", "queued": {"build": True}}}}))
+        q = {"HEAVY_DIR": str(self.home / "q"), "HEAVY_SLOTS": "1", "SETUP_HOME": str(self.home / ".claude"), "DEV_RUNS": str(self.home / "runs")}
+        first = subprocess.Popen([str(BIN / "heavy"), "sleep", "3"], env={**self.env, **q}, stderr=subprocess.DEVNULL)
+        time.sleep(0.4)
+        self.assertRegex(self.run_it(BIN / "dev", "build", cwd=self.home / "app", **q).stdout, r"a build: passed in \d s after waiting [2-4] s")
+        first.wait()
+
     def test_a_job_inside_a_job_shares_its_place(self):
         r = self.run_it(BIN / "heavy", BIN / "heavy", "echo", "in", HEAVY_DIR=str(self.home / "q"), HEAVY_SLOTS="1")
         self.assertEqual((r.returncode, r.stdout), (0, "in\n"))
 
+    def test_a_limit_counts_the_run_and_not_the_wait(self):
+        q = {"HEAVY_DIR": str(self.home / "q"), "HEAVY_SLOTS": "1"}
+        first = subprocess.Popen([str(BIN / "heavy"), "sleep", "2"], env={**self.env, **q}, stderr=subprocess.DEVNULL)
+        time.sleep(0.4)
+        r = self.run_it(BIN / "heavy", "--limit", "0.02", "echo", "in", **q)
+        self.assertEqual((r.returncode, r.stdout, first.wait()), (0, "in\n", 0))
+        began = time.time()
+        self.assertEqual(self.run_it(BIN / "heavy", "--limit", "0.02", "sleep", "20", **q).returncode, 124)
+        self.assertLess(time.time() - began, 6)
+        self.assertEqual(self.run_it(BIN / "heavy", "--list", **q).returncode, 2)
+
+    def test_stopping_a_job_stops_all_it_started(self):
+        def alive():
+            return subprocess.run(["pgrep", "-f", "^sleep 47.31"], capture_output=True).returncode == 0
+        q = {"HEAVY_DIR": str(self.home / "q")}
+        self.assertEqual(self.run_it(BIN / "heavy", "--limit", "0.02", "bash", "-c", "true && sleep 47.31; true", **q).returncode, 124)
+        self.assertFalse(alive())
+        job = subprocess.Popen([str(BIN / "heavy"), "bash", "-c", "true && sleep 47.31; true"], env={**self.env, **q}, stderr=subprocess.DEVNULL)
+        time.sleep(1)
+        self.assertTrue(alive())
+        job.terminate()
+        self.assertNotEqual(job.wait(10), 0)
+        self.assertFalse(alive())
+
+    def test_who_waited_longest_goes_first(self):
+        env = {**self.env, "HEAVY_DIR": str(self.home / "q"), "HEAVY_SLOTS": "1"}
+        def job(command):
+            time.sleep(0.4)
+            return subprocess.Popen([str(BIN / "heavy"), "sh", "-c", command], env=env, stderr=subprocess.DEVNULL)
+        jobs = [job("sleep 2.5"), *(job(f"echo {n} >> {self.home}/order") for n in range(4))]
+        self.assertEqual([j.wait(20) for j in jobs], [0] * 5)
+        self.assertEqual((self.home / "order").read_text().split(), ["0", "1", "2", "3"])
+
     def test_a_full_disk_stops_it(self):
         r = self.run_it(BIN / "heavy", "echo", "in", HEAVY_DIR=str(self.home / "q"), HEAVY_MIN_GB="999999")
         self.assertEqual((r.returncode, r.stdout), (75, ""))
+
+class Dev(Setup):
+    """One command for every project. The projects here are made of small scripts, so nothing real is built."""
+
+    def setUp(self):
+        super().setUp()
+        self.app = self.repo("app")
+        self.write("app/Makefile", "build:\n\t@echo built\n\ntest: gen\n\t@echo 'Ran 3 tests in 0.1s'; echo x >> runs\n\ngen:\n\t@true\n\n"
+                                   "analyze:\n\t@echo 'a.c:1: error: no such name'; exit 1\n\nship:\n\t@git push origin main\n\nclean:\n\t@rm -rf /nowhere\n")
+        self.write("app/.gitignore", "runs\n")
+        self.write("app/web/package.json", json.dumps({"scripts": {"test": "echo 'Tests  1 failed | 4 passed (5)'; exit 1", "dev": "vite", "deploy": "wrangler deploy", "say": "echo"}}))
+        self.write("app/web/node_modules/x/package.json", "{}")
+
+    def dev(self, *args, where="app"):
+        return self.run_it(BIN / "dev", *args, cwd=self.home / where, DEV_RUNS=str(self.home / "runs"), SETUP_HOME=str(self.home / ".claude"))
+
+    def runs(self):
+        return len((self.home / "app/runs").read_text().split()) if (self.home / "app/runs").exists() else 0
+
+    def test_it_finds_the_parts_and_their_words(self):
+        shown = self.dev().stdout
+        self.assertIn("make build", shown)
+        self.assertIn("lint   make analyze", shown)
+        self.assertIn("run    npm run --silent dev", shown)
+        for word in ("ship", "clean", "deploy", "node_modules"):
+            self.assertNotIn(word, shown)
+
+    def test_the_result_and_the_lines_that_matter(self):
+        good, bad, web = self.dev("build", "make"), self.dev("lint", "make"), self.dev("test", where="app/web")
+        self.assertEqual((good.returncode, "passed" in good.stdout, "built" in good.stdout), (0, True, False), good.stdout + good.stderr)
+        self.assertEqual((bad.returncode != 0, "no such name" in bad.stdout), (True, True), bad.stdout + bad.stderr)
+        self.assertEqual((web.returncode != 0, "5 tests, 1 failed" in web.stdout, "make" in web.stdout), (True, True, False), web.stdout + web.stderr)
+        self.assertIn("no such name", self.dev("last", "make").stdout)
+
+    def test_full_tests_run_once_on_the_same_files(self):
+        first, second = self.dev("test", "make"), self.dev("test", "make")
+        self.assertEqual((first.returncode, second.returncode, self.runs()), (0, 0, 1), first.stdout + second.stdout)
+        self.assertIn("exactly these files", second.stdout)
+        self.dev("test", "make", "--again")
+        self.assertEqual(self.runs(), 2)
+        self.write("app/new.txt", "1")
+        self.dev("test", "make")
+        self.assertEqual(self.runs(), 3)
+
+    def test_it_never_deploys_cleans_or_guesses(self):
+        for args in (["deploy"], ["clean"], ["ship"], ["build", "nowhere"], ["test", "--fast"], ["run", "x"]):
+            r = self.dev(*args)
+            self.assertEqual(r.returncode, 2, f"{args}: {r.stdout}{r.stderr}")
+        self.write("app/.claude/dev.json", json.dumps({"parts": {"make": {"dir": ".", "ship": "git push origin main"}}}))
+        self.assertIn("on purpose", self.dev("ship", "make").stdout)
+
+    def test_the_project_s_own_file_wins(self):
+        self.write("app/.claude/dev.json", json.dumps({"default": ["own"], "parts": {"own": {"dir": ".", "build": "echo mine", "one": "echo {tests}", "each": "-t {}", "gen": False}}}))
+        self.assertIn("own build: echo mine", self.dev("build", "--dry").stdout)
+        self.assertIn("own test: echo -t A/b", self.dev("test", "A/b", "--dry").stdout)
+        self.assertNotIn("gen ", self.dev().stdout.split("web")[0])
+        r = self.dev("test", "A/b")
+        self.assertEqual((r.returncode, "no test ran" in r.stdout), (1, True), r.stdout)
+
+    def web(self, **scripts):
+        self.write("site/package.json", json.dumps({"scripts": scripts}))
+
+    def test_what_a_script_really_does_decides(self):
+        self.web(build="rm -rf dist && echo ok", ship="npm run build && npm run deploy", out="./scripts/deploy.sh", deploy="x",
+                 dev="remotion studio", test="echo 'Tests  2 passed (2)' # serve")
+        self.assertEqual(self.dev("build", where="site").returncode, 0)
+        for word in ("ship", "out"):
+            self.assertEqual(self.dev(word, where="site").returncode, 2, word)
+        self.assertNotIn("keeps running", self.dev("test", where="site").stdout)
+        self.assertIn("2 tests, 0 failed", self.dev("test", "--again", where="site").stdout)
+        self.web(dev="echo the address")
+        self.assertIn("the address", self.dev("run", where="site").stdout)
+
+    def test_options_reach_the_script(self):
+        self.web(test="playwright test")
+        self.write(".claude/bin/heavy")
+        self.assertIn("test -- --grep login   (in ., in the queue)", self.dev("test", "--dry", "--", "--grep", "login", where="site").stdout)
+
+    def test_two_runs_at_once_keep_their_own_result(self):
+        self.write("app/Makefile", "test:\n\t@cat n; sleep 1.5; echo\n")
+        env = {**self.env, "DEV_RUNS": str(self.home / "runs"), "SETUP_HOME": str(self.home / ".claude")}
+        self.write("app/n", "Ran 5 tests in 1s")
+        one = subprocess.Popen([str(BIN / "dev"), "test", "make"], cwd=self.app, env=env, stdout=subprocess.PIPE, text=True)
+        time.sleep(0.9)
+        self.write("app/n", "Ran 2 tests in 1s")
+        two = self.dev("test", "make")
+        self.assertIn("5 tests", one.communicate()[0])
+        self.assertIn("2 tests", two.stdout)
+
+    def test_android_never_reaches_a_phone_nobody_named(self):
+        self.write("phone/gradlew", "#!/bin/sh\necho installed\n").chmod(0o755)
+        r = self.dev("run", where="phone")
+        self.assertEqual((r.returncode, "installed" in r.stdout), (2, False), r.stdout + r.stderr)
+
+    def test_an_unchanged_android_test_passes(self):
+        self.write("phone/gradlew", "#!/bin/sh\necho 'Task :domain:test UP-TO-DATE'\n").chmod(0o755)
+        r = self.dev("test", "domain:MoneyTest", where="phone")
+        self.assertEqual((r.returncode, "nothing changed" in r.stdout), (0, True), r.stdout + r.stderr)
+
+    def test_a_phone_that_belongs_to_another_project_comes_last(self):
+        phones = [{"udid": "A", "name": "iPhone 1", "state": "Shutdown"}, {"udid": "B", "name": "iPhone 2", "state": "Booted"}]
+        self.write("fake/xcrun", f"#!/bin/sh\necho '{json.dumps({'devices': {'x': phones}})}'\n").chmod(0o755)
+        self.write(".claude/devices.json", json.dumps({"main": [{"id": "A", "kind": "ios", "use": "Other"}]}))
+        self.write("new/project.yml", "name: New\n")
+        r = self.run_it(BIN / "dev", "test", "--dry", cwd=self.home / "new", SETUP_HOME=str(self.home / ".claude"), PATH=f"{self.home}/fake:{os.environ['PATH']}")
+        self.assertIn("id=B", r.stdout)
+
+    def test_the_home_folder_is_no_project(self):
+        self.assertIn("not a project", self.dev("build", where=".").stderr)
+        self.run_it("git", "init", "-q", cwd=self.home)
+        self.write("fresh/Makefile", "build:\n\t@true\n")
+        self.assertEqual(self.dev("build", where="fresh").returncode, 0)
+
+    def test_the_name_of_a_test_is_no_deploy(self):
+        self.write("py/.claude/dev.json", json.dumps({"parts": {"py": {"dir": ".", "one": "echo 'Ran 1 test in 0s'; echo {tests}", "each": "{}"}}}))
+        self.assertEqual(self.dev("test", "tests/test_upload.py", where="py").returncode, 2)
+        self.write("py/pytest.ini")
+        self.assertEqual(self.dev("test", "tests/test_upload.py", where="py").returncode, 0)
+
+    def test_stopping_it_stops_the_build(self):
+        self.write("app/Makefile", "build:\n\t@true && sleep 59.3; true\n")
+        job = subprocess.Popen([str(BIN / "dev"), "build", "make"], cwd=self.app, stdout=subprocess.DEVNULL,
+                               env={**self.env, "DEV_RUNS": str(self.home / "runs"), "SETUP_HOME": str(self.home / ".claude")})
+        time.sleep(1.5)
+        job.terminate()
+        self.assertEqual(job.wait(10), 143)
+        self.assertNotEqual(subprocess.run(["pgrep", "-f", "^sleep 59.3"], capture_output=True).returncode, 0)
+
+    def test_an_empty_folder(self):
+        self.write("empty/a.txt", "")
+        self.assertIn("nothing here", self.dev(where="empty").stdout)
+        self.assertEqual(self.dev("build", where="empty").returncode, 2)
 
 class Sync(Setup):
     LOCAL = "<!-- local -->\nMine: secretname\n<!-- /local -->\n"

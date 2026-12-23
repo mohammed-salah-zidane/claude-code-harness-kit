@@ -1,0 +1,505 @@
+#!/usr/bin/env python3
+"""dev: one command to build, test, run and check any project. It finds the project's own commands and calls them,
+waits its turn in the shared queue, keeps the long output in a file, and prints only the result.
+
+  dev                               the parts of this project and the command behind each word
+  dev build [part …]                also test, check, lint, setup, gen, run, or any target or script the project has
+  dev test ios CoreTests/MoneyTests only these tests; Android: domain:MoneyTest; others: a file, or a part of a name
+  dev build android -- --info       everything after -- goes to the project's own command
+  dev boot | shot [part] [file]     starts this project's own phone; saves a picture of its screen
+  dev last [part]                   the last results again, without running anything
+  dev init                          writes .claude/dev.json from what was found, to correct by hand
+
+  --dry    prints the commands and runs nothing
+  --again  runs the full tests although they already passed on exactly these files
+
+Without a part: the part whose folder you are in, else the project's default parts, side by side.
+.claude/dev.json (optional): {"name": "App", "default": ["ios"], "limit": 60, "parts": {"ios": {"dir": ".", "device": "ios",
+"build": "make build", "one": "xcodebuild … test {tests}", "each": "-only-testing:{}", "queued": {"check": true}}}}. A word set to
+false is switched off; {sim} is the id of the project's iPhone simulator, named in ~/.claude/devices.json.
+It never deploys, releases, uploads or cleans: those stay the project's own commands, started on purpose.
+"""
+import glob
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HOME = Path.home()
+SETUP = Path(os.environ.get("SETUP_HOME") or HOME / ".claude")
+HEAVY = SETUP / "bin" / "heavy"
+RUNS = Path(os.environ.get("DEV_RUNS") or SETUP / "run" / "dev")
+SDK = Path(os.environ.get("ANDROID_HOME") or HOME / "Library" / "Android" / "sdk")
+WORDS = ("setup", "gen", "build", "test", "check", "lint", "run")
+ALSO = {"gen": ("generate", "project"), "lint": ("analyze", "typecheck", "asserts"), "run": ("run-sim", "run-ios", "dev", "start")}
+KEYS = ("dir", "kind", "one", "each", "device", "queued", "at")
+SKIP = {"node_modules", "Pods", "build", "DerivedData", "dist", "vendor", "Carthage", "venv", "packages", "Packages", "Modules"}
+NEVER = re.compile(r"(?i)\b(deploy|release|publish|upload|submit|beta|fastlane|clean|nuke|reset|destroy|uninstall|tunnel)\w*")
+NEVER_IN = re.compile(r"(?i)\b(wrangler (deploy|publish)|fastlane|(npm|pnpm|yarn|cargo) publish|firebase deploy|git push|terraform apply)\b"
+                      r"|\b(npm|pnpm|yarn|bun|make)\s+(run\s+)?(-\S+\s+)*[\w:-]*(deploy|release|publish|upload)"
+                      r"|[\w./-]*(deploy|release|publish|upload)[\w-]*\.(sh|py|js|mjs|ts|rb)\b")
+QUEUED = re.compile(r"\b(xcodebuild|gradlew?|flutter (build|test|drive)|melos|cargo|dotnet (build|test)|swift (build|test)|playwright|blender)\b", re.I)
+STAYS = re.compile(r"\b(flutter run|astro dev|wrangler dev|next dev|vite(?! build)|http\.server|runserver|nodemon|serve)\b|(?<!\S)--watch\b(?!=false)")
+ENDS = ("setup", "gen", "build", "test", "check", "lint")
+OPEN = ("dev", "start", "serve", "preview", "watch", "logs", "tail")
+BAD = re.compile(r"(?i)(\berror:|: error\b|^e: |^FAIL\b|FAILED\b|What went wrong|✗|❌|✖|\[E\]|^\s*Failed\s|AssertionError|Traceback)")
+
+class Problem(Exception):
+    pass
+
+def text(path):
+    try:
+        return Path(path).read_text(errors="replace")
+    except OSError:
+        return ""
+
+def inside(folder):
+    """What is in a folder; nothing when it may not be read."""
+    try:
+        return sorted(folder.iterdir())
+    except OSError:
+        return []
+
+def out(*args, cwd=None, env=None):
+    r = subprocess.run([str(a) for a in args], cwd=cwd, env=env, capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+# ---------- what the project has ----------
+
+def make_targets(folder):
+    """{target: its recipe}"""
+    found, name = {}, None
+    for line in text(folder / "Makefile").splitlines():
+        head = re.match(r"([A-Za-z][\w-]*)\s*:(?!=)(.*)", line)
+        if head:
+            name = head[1]
+            found[name] = head[2].split("##")[0] + "\n"
+        elif name and line.startswith("\t"):
+            found[name] += line + "\n"
+    return found
+
+def words_of(folder):
+    """{word: (command, what it runs)} from the project's own Makefile and package.json."""
+    found = {}
+    if (folder / "package.json").exists():
+        try:
+            scripts = json.loads(text(folder / "package.json")).get("scripts", {})
+        except ValueError:
+            scripts = {}
+        tool = "pnpm run" if (folder / "pnpm-lock.yaml").exists() else "yarn run" if (folder / "yarn.lock").exists() else \
+            "bun run" if (folder / "bun.lock").exists() or (folder / "bun.lockb").exists() else "npm run --silent"
+        found |= {k: (f"{tool} {k}", v) for k, v in scripts.items()}
+        found.setdefault("setup", ({"npm": "npm ci" if (folder / "package-lock.json").exists() else "npm install"}.get(tool[:3], tool.split()[0] + " install"), ""))
+    targets = make_targets(folder)
+    for k, recipe in targets.items():
+        inner = "".join(targets.get(w, "") for w in recipe.splitlines()[0].split())
+        found[k] = (f"make {k}", inner + recipe)
+    return found
+
+def native(folder):
+    """(kind, {word: command}, one, each) for a folder that holds a project of a known kind, else None. `one` runs named
+    tests, `each` is the form of one name in it."""
+    here = {p.name for p in inside(folder)}
+    xcode = sorted(n for n in here if n.endswith(".xcodeproj"))
+    yml = re.search(r"(?m)^name:\s*['\"]?([\w .-]+)", text(folder / "project.yml"))
+    if xcode or ("project.yml" in here and yml):
+        name = xcode[0][:-10] if xcode else yml[1].strip()
+        base = f"xcodebuild -project {shlex.quote(name + '.xcodeproj')} -scheme {shlex.quote(name)} -destination 'platform=iOS Simulator,id={{sim}}'"
+        first = "" if xcode else "xcodegen generate && "
+        return "ios", {"build": f"{first}{base} -quiet build", "test": f"{first}{base} test", **({"gen": "xcodegen generate"} if yml else {})}, \
+            f"{first}{base} test {{tests}}", "-only-testing:{}"
+    if "pubspec.yaml" in here:
+        flutter = "fvm flutter" if ".fvmrc" in here and shutil.which("fvm") else "flutter"
+        dart = flutter.replace("flutter", "dart")
+        if re.search(r"(?m)^melos:", text(folder / "pubspec.yaml")):
+            scripts = set(re.findall(r"(?m)^    ([\w-]+):\s*$", text(folder / "pubspec.yaml").split("\nmelos:")[-1]))
+            words = {k: f"{dart} run melos run {k}" for k in scripts}
+        else:
+            words = {"test": f"{flutter} test", "lint": f"{flutter} analyze", "build": f"{flutter} build apk --debug", "run": f"{flutter} run"}
+        words.setdefault("setup", f"{flutter} pub get")
+        return "flutter", words, f"{flutter} test {{tests}}", "{}"
+    if "gradlew" in here:
+        return "android", {"build": "./gradlew assembleDebug", "test": "./gradlew testDebugUnitTest --continue", "lint": "./gradlew lintDebug",
+                           "run": "./gradlew installDebug"}, "./gradlew {tests}", "gradle"
+    solution = sorted(n for n in here if n.endswith((".slnx", ".sln")))
+    if solution:
+        s = shlex.quote(solution[0])
+        return "dotnet", {"setup": f"dotnet restore {s}", "build": f"dotnet build {s} --nologo", "test": f"dotnet test {s}",
+                          "lint": f"dotnet format {s} --verify-no-changes"}, f"dotnet test {s} {{tests}}", "--filter FullyQualifiedName~{}"
+    if "package.json" in here:
+        return "web", {}, None, "{}"
+    if "Cargo.toml" in here:
+        return "rust", {"build": "cargo build", "test": "cargo test", "lint": "cargo clippy", "run": "cargo run"}, "cargo test {tests}", "{}"
+    if "go.mod" in here:
+        return "go", {"build": "go build ./...", "test": "go test ./...", "lint": "go vet ./..."}, "go test ./... {tests}", "-run {}"
+    if "Package.swift" in here:
+        return "swift", {"build": "swift build", "test": "swift test", "run": "swift run"}, "swift test {tests}", "--filter {}"
+    if here & {"pyproject.toml", "pytest.ini", "setup.py"}:
+        return "python", {"test": "python3 -m pytest -q"}, "python3 -m pytest -q {tests}", "-k {}"
+    if "Makefile" in here:
+        return "make", {}, None, "{}"
+    return None
+
+def part_of(folder):
+    known = native(folder)
+    if not known:
+        return None
+    kind, words, one, each = known
+    own = words_of(folder)
+    part = {}
+    for source in ({k: v[0] for k, v in own.items() if not NEVER_IN.search(v[1])}, words):  # the project's own names win
+        source = {k: v for k, v in source.items() if not NEVER.search(k)}
+        for word, others in ALSO.items():
+            source |= {word: source[o] for o in others[::-1] if word not in source and o in source}
+        part = {**source, **part}
+    if (folder / "scripts" / "gate.py").exists():
+        part["check"] = "scripts/gate.py check"
+    elif (folder / "scripts" / "security" / "check.sh").exists():
+        part.setdefault("check", "scripts/security/check.sh")
+    if kind == "web" and "test" in part:
+        one = part["test"] + (" -- {tests}" if part["test"].startswith("npm ") else " {tests}")
+    return {"kind": kind, "one": one, "each": each, "device": {"ios": "ios", "android": "android"}.get(kind), **part}
+
+def project(start):
+    """The project's folder, its settings and its parts."""
+    folders = [start, *start.parents]
+    folders = folders[:folders.index(HOME)] if HOME in folders else folders
+    root = next((f for f in folders if (f / ".claude" / "dev.json").exists()), None)
+    root = root or Path(out("git", "rev-parse", "--show-toplevel", cwd=start) or start)
+    if HOME.is_relative_to(root) and not HOME.is_relative_to(start):  # a repository of settings files in the home folder
+        root = start
+    if HOME.is_relative_to(root):
+        raise Problem(f"{root} is not a project; go into one first")
+    try:
+        conf = json.loads(text(root / ".claude" / "dev.json") or "{}")
+    except ValueError as e:
+        raise Problem(f"{root}/.claude/dev.json is not valid JSON: {e}")
+    parts = {}
+
+    def look(folder, depth):
+        found = part_of(folder)
+        if found:
+            name = found["kind"] if folder == root or folder.name == found["kind"] else folder.name
+            parts[name if name not in parts else str(folder.relative_to(root))] = {"dir": str(folder.relative_to(root)), **found}
+        if depth and not (found and found["kind"] == "flutter"):
+            for sub in (p for p in inside(folder) if p.is_dir() and not p.is_symlink() and not p.name.startswith(".")
+                              and p.name not in SKIP and not p.name.endswith((".xcodeproj", ".xcworkspace"))):
+                look(sub, depth - 1)
+
+    if conf.get("only_these") is not True:
+        look(root, 2)
+    for name, own in conf.get("parts", {}).items():
+        folder = root / own.get("dir", parts.get(name, {}).get("dir", "."))
+        if folder.is_dir():
+            same = next((p for p, v in parts.items() if (root / v["dir"]).resolve() == folder.resolve()), None)
+            base = parts.pop(same) if same else {}
+            parts[name] = {"dir": str(folder.relative_to(root)) if folder.is_relative_to(root) else str(folder), **base, **own}
+    order = [*conf.get("parts", {}), *parts]
+    parts = {k: {w: c for w, c in parts[k].items() if c is not False} for k in dict.fromkeys(order) if k in parts}
+    return root, conf, parts
+
+# ---------- phones ----------
+
+def main_device(kind, conf, root):
+    """The id of the phone this project uses, from ~/.claude/devices.json; for an iPhone else one that no project has,
+    else the first one on the list."""
+    try:
+        listed = json.loads(text(SETUP / "devices.json") or "{}").get("main", [])
+    except ValueError:
+        listed = []
+    name = conf.get("name", root.name).lower()
+    mine = next((d["id"] for d in listed if d["kind"] == kind and d.get("use", "").split(",")[0].strip().lower() == name), None)
+    if mine or kind != "ios":
+        return mine
+    try:
+        phones = [d for group in json.loads(out("xcrun", "simctl", "list", "devices", "available", "-j") or "{}").get("devices", {}).values() for d in group]
+    except ValueError:
+        phones = []
+    taken = {d["id"]: n for n, d in enumerate(listed, 1)}
+    phones = sorted((d for d in phones if d["name"].startswith("iPhone")), key=lambda d: (taken.get(d["udid"], 0), d["state"] != "Shutdown"))
+    return phones[0]["udid"] if phones else None
+
+def emulator(avd):
+    """The serial of the running emulator with this name, or None."""
+    adb = SDK / "platform-tools" / "adb"
+    for serial in re.findall(r"(?m)^(emulator-\d+)\s+device$", out(adb, "devices")):
+        if out(adb, "-s", serial, "emu", "avd", "name").splitlines()[:1] == [avd]:
+            return serial
+    return None
+
+def device_of(part, conf, root):
+    kind = part.get("device")
+    found = main_device(kind, conf, root) if kind else None
+    if not found:
+        raise Problem(f"no {'iPhone simulator' if kind == 'ios' else 'emulator' if kind else 'phone'} is named for this project; "
+                      "`~/.claude/bin/device keep <name> \"<project>, <use>\"` names one")
+    return kind, found
+
+def boot(part, conf, root):
+    kind, found = device_of(part, conf, root)
+    if kind == "ios":
+        subprocess.run(["xcrun", "simctl", "bootstatus", found, "-b"], capture_output=True, timeout=300)
+        return print(f"{found} is on")
+    if not emulator(found):
+        subprocess.Popen([str(SDK / "emulator" / "emulator"), "-avd", found, "-no-boot-anim"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    for _ in range(90):
+        serial = emulator(found)
+        if serial and out(SDK / "platform-tools" / "adb", "-s", serial, "shell", "getprop", "sys.boot_completed") == "1":
+            return print(f"{found} is on as {serial}")
+        time.sleep(2)
+    raise Problem(f"{found} did not start in 3 minutes")
+
+def shot(name, part, conf, root, file):
+    kind, found = device_of(part, conf, root)
+    path = Path(file or folder_of(root) / f"{name}-{time.strftime('%H%M%S')}.png").absolute()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if kind == "ios":
+        r = subprocess.run(["xcrun", "simctl", "io", found, "screenshot", str(path)], capture_output=True, text=True)
+    else:
+        serial = emulator(found)
+        if not serial:
+            raise Problem(f"{found} is not running; `dev boot {name}` starts it")
+        with path.open("wb") as f:
+            r = subprocess.run([str(SDK / "platform-tools" / "adb"), "-s", serial, "exec-out", "screencap", "-p"], stdout=f, stderr=subprocess.PIPE, text=True)
+    if r.returncode or not path.stat().st_size:
+        raise Problem(f"no picture: {(r.stderr or 'the phone is off').strip()[:200]}; `dev boot {name}` starts it")
+    print(path)
+
+# ---------- running ----------
+
+def flat(name):
+    """A part or a word as a piece of a file name."""
+    return re.sub(r"[^\w.]+", "_", name)
+
+def folder_of(root):
+    return RUNS / f"{root.name}-{hashlib.sha256(str(root).encode()).hexdigest()[:6]}"
+
+def content(folder):
+    """One name for exactly the files in this folder's repository, new ones included; None outside git."""
+    top = out("git", "rev-parse", "--show-toplevel", cwd=folder)
+    objects = out("git", "rev-parse", "--path-format=absolute", "--git-path", "objects", cwd=folder)
+    index = Path(out("git", "rev-parse", "--path-format=absolute", "--git-path", "index", cwd=folder) or "/nonexistent")
+    if not top or not index.exists():
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copy(index, f"{tmp}/index")
+        env = {**os.environ, "GIT_INDEX_FILE": f"{tmp}/index", "GIT_OBJECT_DIRECTORY": tmp, "GIT_ALTERNATE_OBJECT_DIRECTORIES": objects}
+        if subprocess.run(["git", "-c", "advice.addEmbeddedRepo=false", "add", "-A"], cwd=top, env=env, capture_output=True).returncode:
+            return None
+        return out("git", "write-tree", cwd=top, env=env) or None
+
+def counted(log, folder, began):
+    """(ran, failed) from what the test tool printed or wrote, or None."""
+    t = re.sub(r"\x1b\[[\d;]*[A-Za-z]", "", log).replace("\r", "\n")
+    rows = [(int(a), int(b)) for a, b in re.findall(r"Test Suite '(?:All|Selected) tests'.*\n\s*Executed (\d+) tests?, with (?:\d+ tests? skipped and )?(\d+) failure", t)]
+    rows += [(int(a), int(b or 0)) for a, b in re.findall(r"Test run with (\d+) tests?.*?(?:with (\d+) issue|$)", t, re.M)]
+    if not rows:
+        rows = [(int(a) + int(b or 0), int(b or 0)) for a, b in re.findall(r"\+(\d+)(?: ~\d+)?(?: -(\d+))?: (?:All tests passed!|Some tests failed\.)", t)]
+    if not rows:
+        rows = [(int(a), int(b)) for a, b in re.findall(r"(?mi)^\s*total: (\d+)\s*\n\s*failed: (\d+)", t)]
+    if not rows:
+        rows = [(int(b), int(a)) for a, b in re.findall(r"Failed:\s+(\d+), Passed:\s+\d+, Skipped:\s+\d+, Total:\s+(\d+)", t)]
+    if not rows:
+        rows = [(int(a or 0) + int(b or 0), int(a or 0)) for a, b in re.findall(r"(?m)^\s*Tests\s+(?:(\d+) failed)?(?: \| )?(?:(\d+) passed)?", t) if a or b]
+    if not rows:
+        rows = [(int(a), 0) for a in re.findall(r"(?m)^Ran (\d+) tests? in", t)]
+    if not rows:
+        rows = [(int(a or 0) + int(b), int(a or 0)) for a, b in re.findall(r"(?m)^(?:=+ )?(?:(\d+) failed, )?(\d+) passed.* in [\d.]+s", t)]
+    if not rows and "gradle" in t.lower():
+        for path in glob.glob(f"{folder}/**/build/test-results/**/*.xml", recursive=True):
+            if os.path.getmtime(path) >= began:
+                try:
+                    a = ET.parse(path).getroot().attrib
+                    rows.append((int(a.get("tests", 0)), int(a.get("failures", 0)) + int(a.get("errors", 0))))
+                except (ET.ParseError, ValueError):
+                    pass
+    return (sum(a for a, _ in rows), sum(b for _, b in rows)) if rows else None
+
+def named(part, tests):
+    if not part.get("one"):
+        raise Problem("this part cannot run single tests; .claude/dev.json can say how (one, each)")
+    if part["each"] == "gradle":
+        if any(":" not in t for t in tests):
+            raise Problem("name an Android test with its module: domain:MoneyTest")
+        rows = [t.strip(":").rsplit(":", 1) for t in tests]
+        android = [(m, "testDebugUnitTest" if "android" in text(Path(part["at"]) / m.replace(":", "/") / "build.gradle.kts").lower() else "test", n) for m, n in rows]
+        form = " ".join(f":{m}:{task} --tests {shlex.quote('*' + n + '*')}" for m, task, n in android)
+    else:
+        form = " ".join(shlex.quote(part["each"].replace("{}", t)) if " " not in part["each"] else part["each"].replace("{}", shlex.quote(t)) for t in tests)
+    return part["one"].replace("{tests}", form)
+
+CHILDREN = []
+
+def stop(number, _):
+    """Ends what this run started before it ends itself; each child leads its own group of processes."""
+    for child in CHILDREN:
+        if child.poll() is None:
+            os.killpg(child.pid, signal.SIGTERM)
+    sys.exit(128 + number)
+
+def seconds(n):
+    return f"{int(n) // 60} min {int(n) % 60} s" if n >= 60 else f"{n:.0f} s"
+
+def one_run(name, part, word, tests, extra, conf, root, dry, again):
+    """Runs one word of one part. (exit code, what to print)"""
+    folder = Path(part["at"])
+    command = named(part, tests) if tests else part[word]
+    called = re.match(r"(?:make|npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:--silent\s+)?([\w:.-]+)", command)
+    own = words_of(folder).get(called[1], ("", ""))[1] if called else ""
+    if extra:
+        command += (" -- " if command.startswith("npm ") and " -- " not in command else " ") + " ".join(map(shlex.quote, extra))
+    env = {**os.environ, "PATH": f"{os.environ.get('PATH', '')}:{SDK / 'platform-tools'}"}
+    if part.get("device") == "ios" and re.search(r"\{sim\}|\bmake\b|run\.sh", command):
+        phone = main_device("ios", conf, root)
+        if not phone and "{sim}" in command:
+            return 1, f"{name} {word}: no iPhone simulator is installed"
+        command = command.replace("{sim}", phone or "")
+        if phone:
+            env.setdefault("SIM", phone)
+    if word == "run" and part.get("device") == "android" and not dry and not env.get("ANDROID_SERIAL"):  # else it installs on every phone
+        _, avd = device_of(part, conf, root)
+        serial = emulator(avd)
+        if not serial:
+            return 1, f"{name} run: {avd} is off; `dev boot {name}` starts it"
+        env["ANDROID_SERIAL"] = serial
+    if NEVER_IN.search(part["one"] if tests else part[word]) or NEVER_IN.search(own):
+        return 2, f"{name} {word}: `{command}` deploys or publishes, so dev does not run it; start it on purpose"
+    waits = HEAVY.exists() and part.get("queued", {}).get(word, bool(QUEUED.search(command + "\n" + own)))
+    if dry:
+        return 0, f"{name} {word}: {command}   (in {part['dir']}{', in the queue' if waits else ''})"
+    kinds = {word, *word.split(":"), called[1] if called else ""}
+    if word not in ENDS and (kinds & {*OPEN} or STAYS.search(command + "\n" + own) or word == "run" and not part.get("device")):
+        print(f"{name} {word}: {command} keeps running; stop it when you are done", flush=True)
+        return subprocess.call(["bash", "-c", command], cwd=folder, env=env), ""
+    memory = folder_of(root) / f"{flat(name)}-passed.json"
+    files = content(folder) if word == "test" and not tests and not extra else None
+    if files and not again:
+        before = json.loads(text(memory) or "{}").get(f"{files} {command}")
+        if before:
+            return 0, f"{name} test: passed on exactly these files at {before['at']}, {before['count']}; --again runs them"
+    began, base = time.time(), f"{flat(name)}-{flat(word)}"
+    log = folder_of(root) / f"{base}-{time.strftime('%m%d-%H%M%S')}-{os.getpid()}.log"  # its own: another session may run the same word
+    log.parent.mkdir(parents=True, exist_ok=True)
+    for old in sorted(log.parent.glob(f"{base}-*.log"), key=os.path.getmtime)[:-5]:
+        if began - old.stat().st_mtime > 3 * 3600:
+            old.unlink(missing_ok=True)
+    full = [*([str(HEAVY), "--limit", str(conf.get("limit", 60))] if waits else []), "bash", "-o", "pipefail", "-c", command]
+    with log.open("w") as f:
+        child = subprocess.Popen(full, cwd=folder, env=env, stdout=f, stderr=subprocess.STDOUT, start_new_session=True)
+        CHILDREN.append(child)
+        code = child.wait()
+    said, took = text(log), time.time() - began
+    waited = int((re.search(r"(?m)^heavy: started after (\d+) s$", said) or [0, 0])[1])
+    count = counted(said, folder, began) if word in ("test", "check") else None
+    if code == 0 and count and count[1]:
+        code = 1
+    kept_by_gradle = part.get("each") == "gradle" and count is None  # Gradle fails by itself when a name matches no test
+    if code == 0 and tests and not kept_by_gradle and (count is None or count[0] == 0):
+        code, said = 1, said + "\nerror: no test ran; is the name right?"
+    tells = f"{count[0]} tests, {count[1]} failed" if count else "" if word != "test" else \
+        "nothing changed since Gradle last ran them" if kept_by_gradle and code == 0 else "no test count in the output"
+    head = f"{name} {word}: {'passed' if code == 0 else 'the disk is too full' if code == 75 else f'FAILED ({code})'} in {seconds(took - waited)}" + (f" after waiting {seconds(waited)}" if waited else "") + (f", {tells}" if tells else "")
+    lines = []
+    if code:
+        rows = [re.sub(r"\x1b\[[\d;]*[A-Za-z]", "", r).strip()[:220] for r in said.splitlines()]
+        lines = list(dict.fromkeys(r for r in rows if r and BAD.search(r)))[:25] or [r for r in rows if r][-15:]
+    if files and code == 0 and count and count[0] and content(folder) == files:
+        kept = json.loads(text(memory) or "{}")
+        kept[f"{files} {command}"] = {"at": time.strftime("%Y-%m-%d %H:%M"), "count": tells}
+        memory.write_text(json.dumps(dict(list(kept.items())[-20:]), indent=1) + "\n")
+    shown = "\n".join([head, *("  " + r for r in lines), f"  output: {log}"])
+    (log.parent / f"{base}.last").write_text(time.strftime("%Y-%m-%d %H:%M  ") + shown + "\n")
+    return code, shown
+
+def show(root, conf, parts):
+    if not parts:
+        return print(f"{root.name}: nothing here that I know how to build. A Makefile, a package.json or .claude/dev.json is enough.")
+    default = conf.get("default") or list(parts)
+    for name, part in parts.items():
+        print(f"{name}  ({part.get('kind', 'own')}, {part['dir']}){'' if name in default else '  only when named'}")
+        for word in (w for w in WORDS if w in part):
+            print(f"  {word:<6} {part[word]}")
+        if more := sorted(w for w in part if w not in (*WORDS, *KEYS) and part[w] not in [part.get(x) for x in WORDS]):
+            print(f"  also   {', '.join(more)}")
+
+def run(argv):
+    argv, extra = (argv[:argv.index("--")], argv[argv.index("--") + 1:]) if "--" in argv else (argv, [])
+    dry, again = "--dry" in argv, "--again" in argv
+    argv = [a for a in argv if a not in ("--dry", "--again")]
+    if argv[:1] in (["-h"], ["--help"], ["help"]):
+        return print(__doc__) or 0
+    if bad := [a for a in argv if a.startswith("-")]:
+        raise Problem(f"I do not know {bad[0]}; options of the project's own command go after --")
+    here = Path.cwd()
+    root, conf, parts = project(here)
+    for part in parts.values():
+        part["at"] = str((root / part["dir"]).resolve())
+    if not argv:
+        return show(root, conf, parts) or 0
+    word, rest = argv[0], argv[1:]
+    if word == "init":
+        path = root / ".claude" / "dev.json"
+        if path.exists():
+            raise Problem(f"{path} is already there")
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps({"name": root.name, "default": list(parts), "parts": {k: {w: c for w, c in v.items() if w not in ("at", "kind") and c} for k, v in parts.items()}},
+                                   indent=2, ensure_ascii=False) + "\n")
+        return print(path) or 0
+    chosen = [a for a in rest if a in parts]
+    names = [a for a in rest if a not in parts]
+    if not chosen:
+        around = [k for k, p in parts.items() if p["dir"] != "." and here.resolve().is_relative_to(p["at"])]
+        chosen = around[-1:] or [p for p in conf.get("default") or parts if p in parts]
+    if word == "last":
+        for path in sorted(folder_of(root).glob("*.last"), key=os.path.getmtime):
+            if path.name.rsplit("-", 1)[0] in map(flat, chosen):
+                print(text(path).rstrip())
+        return 0
+    if word in ("boot", "shot"):
+        phones = [c for c in chosen if parts[c].get("device")]
+        if len(phones) != 1:
+            raise Problem(f"name the part: {', '.join(phones) or 'none has a phone'}")
+        boot(parts[phones[0]], conf, root) if word == "boot" else shot(phones[0], parts[phones[0]], conf, root, names[0] if names else None)
+        return 0
+    if NEVER.search(word):
+        raise Problem(f"dev never runs {word}: deploying, releasing and cleaning stay the project's own commands, started on purpose")
+    if names and word != "test":
+        raise Problem(f"there is no part called {names[0]}; the parts are {', '.join(parts) or 'none'}")
+    having = [c for c in chosen if word in parts[c]]
+    if not having:
+        raise Problem(f"{root.name} has no {word}" + (f" in {', '.join(chosen)}" if chosen else "") + "; `dev` lists what it has")
+    if word == "run" and len(having) > 1:
+        raise Problem(f"name what to run: {', '.join(having)}")
+    if names and len(having) > 1:
+        raise Problem(f"say which part these tests belong to: {', '.join(having)}")
+    worst = 0
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(number, stop)
+    with ThreadPoolExecutor(len(having)) as pool:
+        jobs = [pool.submit(one_run, c, parts[c], word, names, extra, conf, root, dry, again) for c in having]
+        for job in jobs:
+            code, shown = job.result()
+            worst = worst or code
+            if shown:
+                print(shown, flush=True)
+    return worst
+
+if __name__ == "__main__":
+    try:
+        sys.exit(run(sys.argv[1:]))
+    except Problem as e:
+        print(f"dev: {e}", file=sys.stderr)
+        sys.exit(2)
+    except KeyboardInterrupt:
+        sys.exit(130)

@@ -2,15 +2,18 @@
 """heavy: one queue on this Mac for heavy jobs (a full build, a test suite, a render), shared by every project.
 
   heavy <command> [arguments]    waits for a free place, then runs the command and returns its exit code
+  heavy --limit <minutes> <command> …   also stops the command when it ran that long (exit code 124); waiting does not count
   heavy --status                 who runs, who waits, and the free disk
   heavy --measure                how long the last jobs waited and ran
 
 Two jobs run at a time (HEAVY_SLOTS), and none starts below 10 GB of free disk (HEAVY_MIN_GB; exit code 75).
+The job that waited longest goes first. Stopping a job stops everything it started.
 Run it in the background when it may have to wait. A job started by another heavy job shares its place.
 """
 import fcntl
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -61,6 +64,60 @@ def write(f, text):
     f.write(text)
     f.flush()
 
+def tree(pid):
+    """The process and everything it started, the deepest first."""
+    rows = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout.split()
+    below = {}
+    for child, parent in zip(rows[::2], rows[1::2]):
+        below.setdefault(int(parent), []).append(int(child))
+    found = [pid]
+    for p in found:
+        found += below.get(p, [])
+    return found[::-1]
+
+def tell(pids, number):
+    """Sends the signal to each process that still lives, and returns those."""
+    alive = []
+    for pid in pids:
+        try:
+            os.kill(pid, number)
+            alive.append(pid)
+        except (ProcessLookupError, PermissionError):
+            pass
+    return alive
+
+def watch(argv, limit, env=None):
+    """Runs the command and returns its exit code. A signal to this process, or the limit, reaches all it started."""
+    child = subprocess.Popen(argv, env=env)
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(s, lambda number, _: tell(tree(child.pid), number))
+    try:
+        code = child.wait(limit)
+        return code if code >= 0 else 128 - code
+    except subprocess.TimeoutExpired:
+        print(f"heavy: stopped after {limit / 60:g} minutes", file=sys.stderr)
+        pids = tell(tree(child.pid), signal.SIGTERM)
+        until = time.time() + 30
+        while (child.poll() is None or tell(pids, 0)) and time.time() < until:
+            time.sleep(0.2)
+        tell(pids, signal.SIGKILL)
+        child.wait()
+        return 124
+
+def first(asked):
+    """Whether no live job has waited longer than this one."""
+    for path in RUN.glob("wait-*"):
+        if path.name == f"wait-{os.getpid()}":
+            continue
+        try:
+            with path.open("r+") as f:
+                since = json.loads(f.read() or "{}").get("since", asked)
+                if (since, path.name) < (asked, f"wait-{os.getpid()}") and held(f):
+                    return False
+        except (OSError, ValueError):  # it just left, or is being written
+            continue
+    return True
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         return print(__doc__) or 0
@@ -68,8 +125,13 @@ def main(argv):
         return status() or 0
     if argv[0] == "--measure":
         return measure() or 0
+    limit = None
+    if argv[0] == "--limit" and len(argv) > 2 and re.fullmatch(r"[\d.]+", argv[1]):
+        limit, argv = float(argv[1]) * 60, argv[2:]
+    if argv[0].startswith("-"):
+        return print(__doc__, file=sys.stderr) or 2
     if os.environ.get("HEAVY_HELD"):
-        return subprocess.call(argv)
+        return watch(argv, limit)
     RUN.mkdir(parents=True, exist_ok=True)
     if free_gb() < MIN_GB:
         print(f"heavy: only {free_gb():.1f} GB of disk is free, {MIN_GB:.0f} are needed. `clean list` shows what can go.", file=sys.stderr)
@@ -82,7 +144,7 @@ def main(argv):
         write(w, json.dumps({**job, "since": asked}))
         try:
             while slot is None:
-                for n in range(SLOTS):
+                for n in range(SLOTS if first(asked) else 0):
                     f = (RUN / f"slot-{n}").open("a+")
                     try:
                         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -94,23 +156,22 @@ def main(argv):
                     if not told:
                         print(f"heavy: {SLOTS} jobs are running, waiting for a place", file=sys.stderr, flush=True)
                         told = True
-                    time.sleep(1)
+                    time.sleep(0.3)
         finally:
             waiting.unlink(missing_ok=True)
     if free_gb() < MIN_GB:
         print(f"heavy: the disk fell to {free_gb():.1f} GB while this job waited", file=sys.stderr)
         return 75
     began = time.time()
+    if told:
+        print(f"heavy: started after {began - asked:.0f} s", file=sys.stderr, flush=True)
     write(slot, json.dumps({**job, "since": began}))
-    child = subprocess.Popen(argv, env={**os.environ, "HEAVY_HELD": "1"})
-    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(s, lambda number, _: child.send_signal(number))
-    code = child.wait()
+    code = watch(argv, limit, {**os.environ, "HEAVY_HELD": "1"})
     write(slot, "")
     with LOG.open("a") as f:
         f.write(json.dumps({"at": int(began), "waited": round(began - asked, 1), "ran": round(time.time() - began, 1),
                             "code": code, "dir": job["dir"], "command": job["command"][:120]}) + "\n")
-    return code if code >= 0 else 128 - code
+    return code
 
 if __name__ == "__main__":
     try:

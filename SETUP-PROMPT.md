@@ -139,7 +139,7 @@ What it installs:
 - `kit/agents/`: `scout`, `builder`, `reviewer` and `tester`. They use the model aliases `sonnet` and `opus`. If my plan lacks one, set the nearest model I have. `scout` and `reviewer` are read-only by instruction, not by tool: they keep Bash for `git diff` and searches.
 - `kit/skills/graph/` and `kit/skills/architecture/`. Both set `disable-model-invocation: true`, so they cost nothing until I start them with `/graph` or `/architecture`. Step 6 uses `/architecture`.
 - `kit/skills/design-gate/`: the rule for everything a person sees. `/graph`, `/ship-ticket` and `/ship-design` point at it.
-- `kit/hooks/` and `kit/bin/`: the guards, the session start page, the builder's queue, and the commands `heavy`, `device`, `clean` and `sync-setup`. `templates/settings/README.md` says what each hook does. With `--no-settings` they are copied but not switched on: step 4 does that.
+- `kit/hooks/` and `kit/bin/`: the guards, the session start page, the builder's queue, and the commands `dev`, `heavy`, `device`, `clean` and `sync-setup`. `templates/settings/README.md` says what each hook does. With `--no-settings` they are copied but not switched on: step 4 does that.
 - `kit/skills/ship-ticket/`, `ship-design/` and `release-notes/`, once for every project. Step 6 says how each project gets its profile.
 - The sections of `kit/global-CLAUDE.md`, in a marked block at the end of my `~/.claude/CLAUDE.md`.
 - `kit/output-styles/Concise.md`. It is used only if `outputStyle` names it.

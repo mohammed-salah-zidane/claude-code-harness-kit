@@ -18,7 +18,8 @@ def main():
     r = subprocess.run([str(script), "check"], capture_output=True, text=True, timeout=20)
     if r.returncode != 1:
         return
-    conf, began, text = json.loads(listed.read_text()), log.stat().st_birthtime, None
+    # Linux keeps no birth date for a file; the path in the transcript then decides alone
+    conf, began, text = json.loads(listed.read_text()), getattr(log.stat(), "st_birthtime", 0), None
     for line in r.stdout.splitlines():
         for copy, where in conf["files"].get(line.split(": ")[0], {}).items():
             path = Path(os.path.expanduser(conf["copies"][copy]["root"])) / where

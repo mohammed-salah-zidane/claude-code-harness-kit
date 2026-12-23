@@ -16,6 +16,7 @@ Made by Mohamed Salah ([mohammed-salah-zidane](https://github.com/mohammed-salah
 - **Large tasks split with control.** `/graph` gives each separable part to a builder agent with a written contract and a closed list of files, then runs the checks once at the end.
 - **Design first.** A new feature or a visible change starts from its design. The `design-gate` skill says where values come from, who may say a screen matches, and what counts as progress.
 - **Nobody waits for the lead.** A builder that finishes gets its next brief from a queue folder at once, and its scratch folder is tidied by a script.
+- **One command for every project.** `dev build`, `dev test`, `dev run`, `dev check`: it finds the project's own commands, keeps the long output in a file and prints only the result, so Claude reads ten lines instead of ten thousand.
 - **One queue for heavy jobs.** Builds, suites and renders of every session wait their turn (`heavy`), so four sessions do not slow each other down.
 - **Rules a script enforces.** Hooks refuse a force push, a push to `main`, thrown-away work, edits to generated files, and reading key files.
 - **Less context carried per turn.** A 400k compact window, helpers that reply in 15 lines or fewer, `high` effort, and one second look at the plan of a big module by a stronger model.
@@ -108,6 +109,7 @@ A correction becomes a memory note with its reason. A rule repeated often moves 
 | `skills/graph/` | A large task as a graph of subagents | Only when you type `/graph` |
 | `skills/design-gate/` | The rule for everything a person sees: where values come from, who may say a screen matches, what counts as progress | Before any screen is built, changed or checked |
 | `hooks/` | Two guards (`guard_shell.py`, `guard_files.py`), a session start page, the builder's queue and clean-up, a check that copies of this setup are the same, and their tests (`test_setup.py`) | By themselves, through `settings.json` |
+| `bin/dev` | Builds, tests, runs and checks any project through its own commands (Makefile, package.json, Xcode, Gradle, Flutter, .NET, Cargo, Go, Python), or through `.claude/dev.json`; prints the result and the lines that failed; skips full tests that already passed on the same files; never deploys or cleans | `dev`, `dev test ios` |
 | `bin/heavy` | One queue for heavy jobs on the whole machine: two at a time, none below 10 GB of free disk | `heavy <command>` |
 | `bin/device` | The main simulators and emulators, and the ones made for one task | `device list`, `device new … --for <task>`, `device done <task>` |
 | `bin/clean`, `clean-kinds.json` | Sizes by kind, and deleting only the kinds you approved | `clean list`, `clean now` |
@@ -265,7 +267,7 @@ This is the whole setup the kit comes from, global and per project, with the one
 | `/release-notes` | Release notes for every locale | Keeps only what a person would notice or the business depends on, and writes every locale folder that exists. | 7, the private version |
 | `/graph` | A large task as a graph of subagents | Only you start it. Each node gets a light gate; the reviewer, the review, tests and hand test run once at the end. | 2 |
 | `design-gate` | The rule for everything a person sees | Added on 23 December 2026. A screen counts as done when somebody who did not build it passed it in the running app. | – |
-| Hooks, `heavy`, `device`, `clean`, `sync-setup` | Guards, the queue for heavy jobs, devices, cleaning, copies of the setup kept the same | Added on 23 December 2026. | – |
+| Hooks, `dev`, `heavy`, `device`, `clean`, `sync-setup` | Guards, one command for builds and tests, the queue for heavy jobs, devices, cleaning, copies of the setup kept the same | Added on 23 December 2026. | – |
 | `/architecture` | Chooses or learns a project's architecture | Writes one contract file and checks that print nothing while the code conforms. | 0 |
 | `builder`, `tester`, `scout`, `reviewer` | The four subagents | Each names its own model and replies in at most 15 lines; the tester never fixes code. | 243, 201, 75, 28 |
 | `Concise` output style | Short replies | Fewer words, never fewer caveats: bad news and what was not verified stay. | – |

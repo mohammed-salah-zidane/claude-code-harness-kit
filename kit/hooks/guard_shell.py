@@ -61,7 +61,9 @@ if re.search(START + PREFIX + r"gh\s+pr\s+(create|new|merge|ready)\b", cmd) and 
             refuse(f"pull requests go through {up}/scripts/gate.py here (create, merge): it runs the tests once and remembers the commit")
 
 if (BIN / "heavy").exists():
-    for m in re.finditer(START + PREFIX + rf"((?:\S*/)?(?:xcodebuild|gradlew|gradle|Blender|blender|(?:fvm\s+)?flutter))\b({SEG})", cmd):
+    # Text that a command writes to a file or reads as Python may name a build; that starts none. Text for a shell does.
+    started = re.sub(r"(?ms)^((?![^\n]*\b(?:bash|sh|zsh)\b)[^\n]*<<-?\s*(['\"]?)(\w+)\2[^\n]*\n).*?^\s*\3$", r"\1", cmd)
+    for m in re.finditer(START + PREFIX + rf"((?:\S*/)?(?:xcodebuild|gradlew|gradle|Blender|blender|(?:fvm\s+)?flutter))\b({SEG})", started):
         tool, rest = m[1].rsplit("/", 1)[-1], m[2]
         light = {"xcodebuild": r"\s-(list|version|showBuildSettings|showsdks|showdestinations|resolvePackageDependencies|help)\b|^\s*$"}
         busy = {"gradlew": r"\b(assemble|bundle|install|test|lint|check|build|detekt|ktlint|compile|connected)\w*",
@@ -69,7 +71,7 @@ if (BIN / "heavy").exists():
                 "Blender": r"\s(-b|--background)\b", "blender": r"\s(-b|--background)\b"}
         heavy = not re.search(light["xcodebuild"], rest) if tool == "xcodebuild" else re.search(busy.get(tool, r"\sbuild\b"), rest)
         if heavy:
-            refuse(f"a heavy job waits its turn: run it as `{BIN}/heavy {tool} …`, in the background when it may wait")
+            refuse(f"a heavy job waits its turn: run it as `{BIN}/dev build` or `{BIN}/dev test`, which wait and print only the result, or as `{BIN}/heavy {tool} …`; in the background when it may wait")
 
 if (BIN / "device").exists():
     if re.search(START + PREFIX + rf"(?:xcrun\s+)?simctl\s+(create|clone|delete|erase)\b|\bavdmanager\b{SEG}\b(create|delete)\b"

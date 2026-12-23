@@ -37,14 +37,27 @@ def size(paths):
 def text(n):
     return f"{n / 1e9:.1f} GB" if n >= 1e8 else f"{n / 1e6:.0f} MB"
 
+def touched(path, limit):
+    """Whether the path, or anything inside it, was written after the limit. A folder's own date does not say that."""
+    if os.lstat(path).st_mtime > limit:
+        return True
+    for folder, folders, files in os.walk(path):
+        for name in folders + files:
+            try:
+                if os.lstat(os.path.join(folder, name)).st_mtime > limit:
+                    return True
+            except OSError:
+                pass
+    return False
+
 def members(kind, never):
     """The files and folders of a kind that may go now."""
-    found = {p for g in kind["globs"] for p in glob.glob(os.path.expanduser(g), include_hidden=True)}
-    kept = {p for g in never for p in glob.glob(os.path.expanduser(g), include_hidden=True)}
+    found = {p for g in kind["globs"] for p in glob.glob(os.path.expanduser(g))}
+    kept = {p for g in never for p in glob.glob(os.path.expanduser(g))}
     found = {p for p in found if not any(p == k or k.startswith(p + os.sep) or p.startswith(k + os.sep) for k in kept) and not os.path.islink(p)}
     newest = sorted(found, key=os.path.getmtime, reverse=True)[kind.get("keep_newest", 0):]
     limit = time.time() - kind.get("older_days", 0) * 86400
-    return sorted(p for p in newest if os.path.getmtime(p) <= limit)
+    return sorted(p for p in newest if not touched(p, limit))
 
 def in_use(path):
     return subprocess.run(["pgrep", "-f", re.escape(path)], capture_output=True).returncode == 0
@@ -99,9 +112,11 @@ def builder(folder):
     done, pids = [], root / "pids"
     if pids.is_file():
         written = pids.stat().st_mtime
+        # Linux keeps no birth date for a folder: the oldest file in it stands for that
+        made = getattr(root.stat(), "st_birthtime", None) or min(p.lstat().st_mtime for p in root.rglob("*"))
         for pid in {int(p) for p in re.findall(r"^\s*(\d+)", pids.read_text(), re.M)}:
             began = started(pid)
-            if pid > 1 and began and root.stat().st_birthtime - 2 <= began <= written + 2:  # not a later process with the same number
+            if pid > 1 and began and made - 2 <= began <= written + 2:  # not a later process with the same number
                 os.kill(pid, signal.SIGTERM)
                 done.append(f"stopped {pid}")
         pids.unlink()
