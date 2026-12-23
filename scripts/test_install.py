@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CLAUDE = """#!/bin/sh
 echo "$*" >> "$HOME/calls"
-case "$*" in *list*) cat "$HOME/there" 2>/dev/null ;; *install*) [ ! -e "$HOME/broken" ] ;; esac
+case "$*" in *marketplace\ list*) cat "$HOME/markets" 2>/dev/null ;; *list*) cat "$HOME/plugins" 2>/dev/null ;; *install*) [ ! -e "$HOME/broken" ] ;; esac
 """
 
 class Install(unittest.TestCase):
@@ -32,6 +32,14 @@ class Install(unittest.TestCase):
     def go(self, *args):
         return subprocess.run([ROOT / "install.sh", *args], capture_output=True, text=True, env=self.env, stdin=subprocess.DEVNULL, timeout=60)
 
+    def known(self, path=ROOT, **entry):
+        self.write("markets", json.dumps([{"name": "harness-kit", "path": str(path)}]))
+        self.write("plugins", json.dumps([{"id": "kit@harness-kit", "scope": "user", "enabled": True, **entry}]))
+
+    def old_guards(self):
+        for name in ("guard_shell.py", "guard_common.py"):
+            self.write(f".claude/hooks/{name}", (ROOT / "kit/hooks" / name).read_text())
+
     def conf(self):
         return json.loads((self.at / "settings.json").read_text())
 
@@ -43,7 +51,7 @@ class Install(unittest.TestCase):
         self.assertEqual((self.conf()["model"], self.conf()["outputStyle"]), ("opus", "kit:Concise"))
         self.assertNotIn("hooks", self.conf())
         self.assertTrue((self.at / "bin" / "dev").exists())
-        self.write("there", "harness-kit kit@harness-kit")
+        self.known()
         self.assertIn("Nothing to add or update", self.go("--yes").stdout)
 
     def test_looking_changes_nothing(self):
@@ -96,6 +104,56 @@ class Install(unittest.TestCase):
         self.write(".claude/hooks/guard_shell.py", (ROOT / "kit/hooks/guard_shell.py").read_text())
         self.go("--yes", "--no-settings")
         self.assertTrue((self.at / "hooks" / "guard_shell.py").exists())
+
+    def test_a_kit_that_is_off_or_in_one_project_does_not_count(self):
+        self.known(enabled=False)
+        self.assertIn("plugin enable kit@harness-kit --scope user", self.go("--dry-run").stdout)
+        self.known(scope="project")
+        self.assertIn("plugin install kit@harness-kit --scope user", self.go("--dry-run").stdout)
+
+    def test_a_kit_from_another_place_is_named(self):
+        self.known(path=self.home / "elsewhere/harness-kit")
+        self.assertIn("elsewhere/harness-kit, not from this folder", self.go("--dry-run").stdout)
+
+    def test_a_changed_guard_keeps_the_file_it_reads(self):
+        self.old_guards()
+        with (self.at / "hooks/guard_shell.py").open("a") as f:
+            f.write("# mine\n")
+        self.go("--yes")
+        self.assertTrue((self.at / "hooks/guard_common.py").exists())
+
+    def test_a_hook_of_the_same_name_elsewhere_stays(self):
+        self.old_guards()
+        mine, old = "~/work/hooks/guard_shell.py", ("~/.claude/hooks/guard_shell.py", '"$HOME/.claude/hooks/guard_shell.py"')
+        self.write(".claude/settings.json", json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": c} for c in (mine, *old)]}]}}))
+        self.go("--yes")
+        self.assertEqual([h["command"] for h in self.conf()["hooks"]["PreToolUse"][0]["hooks"]], [mine])
+
+    def test_a_linked_hooks_folder_loses_its_old_entries_too(self):
+        (self.home / "dotfiles/hooks").mkdir(parents=True)
+        self.at.mkdir()
+        (self.at / "hooks").symlink_to(self.home / "dotfiles/hooks")
+        self.old_guards()
+        self.write(".claude/settings.json", json.dumps({"hooks": {"PreToolUse": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/guard_shell.py"}]}]}}))
+        self.go("--yes")
+        self.assertNotIn("hooks", self.conf())
+
+    def test_the_style_in_use_stays_when_the_settings_stay(self):
+        style = self.write(".claude/output-styles/Concise.md", (ROOT / "kit/output-styles/Concise.md").read_text())
+        self.write(".claude/settings.json", '{"outputStyle": "Concise"}')
+        self.assertIn("KEEP     output-styles/Concise.md", self.go("--yes", "--no-settings").stdout)
+        self.assertTrue(style.exists())
+        self.go("--yes")
+        self.assertFalse(style.exists())
+        self.assertEqual(self.conf()["outputStyle"], "kit:Concise")
+
+    def test_a_linked_page_stays_a_link(self):
+        page = self.write("dotfiles/CLAUDE.md", "Mine\n")
+        self.at.mkdir()
+        (self.at / "CLAUDE.md").symlink_to(page)
+        self.go("--yes")
+        self.assertTrue((self.at / "CLAUDE.md").is_symlink())
+        self.assertIn("/kit/global-CLAUDE.md", page.read_text())
 
     def test_a_settings_file_it_cannot_read_stops_it(self):
         self.write(".claude/settings.json", "{")

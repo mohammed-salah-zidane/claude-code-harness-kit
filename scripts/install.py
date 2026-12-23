@@ -21,7 +21,7 @@ brings them now. Before any write it backs up what it changes into <target>/back
 import argparse
 import json
 import os
-import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -30,6 +30,7 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
 HOOKS = ("guard_shell.py", "guard_common.py", "guard_files.py", "session_start.py", "builder_stop.py", "setup_stop.py", "test_setup.py")
+OWN = "kit@harness-kit"
 START, END = "<!-- claude-code-harness-kit:start -->", "<!-- claude-code-harness-kit:end -->"
 OFFICIAL = "claude-plugins-official"
 CORE = [f"{p}@{OFFICIAL}" for p in ("claude-md-management", "frontend-design", "playwright")]
@@ -62,15 +63,33 @@ def wanted(names):
         return {"none": [], "core": CORE, "all": ALL}[names]
     return [n if "@" in n else "firebase@firebase" if n == "firebase" else f"{n}@{OFFICIAL}" for n in names.split(",") if n]
 
+def listed(*args, env):
+    """What `claude plugin … list` knows, as entries; none when it cannot say, and then a command is run once too often."""
+    try:
+        return json.loads(out("claude", "plugin", *args, "list", "--json", env=env))
+    except ValueError:
+        return []
+
 def plugins(others, env):
     """The `claude` commands to run, and a line for each plugin that is there already."""
-    markets, installed = out("claude", "plugin", "marketplace", "list", env=env), out("claude", "plugin", "list", env=env)
+    markets = {m.get("name"): m for m in listed("marketplace", env=env)}
+    installed = listed(env=env)
     run, lines = [], []
     if "harness-kit" not in markets:
         run.append(["claude", "plugin", "marketplace", "add", str(KIT)])
-    for name in ["kit@harness-kit", *others]:
+    elif Path(markets["harness-kit"].get("path") or "/").resolve() != KIT:
+        known = markets["harness-kit"]
+        lines.append(f"WARN     the plugin is read from {known.get('path') or known.get('repo') or known.get('url') or 'another place'}, not from this folder, so a "
+                     "`git pull` here updates only the rules; to change that, run `claude plugin marketplace remove harness-kit` and install again")
+    # Only a kit that is on for every project may take the place of the guards an earlier version copied.
+    kit = next((p for p in installed if p.get("id") == OWN and p.get("scope") == "user"), None)
+    if kit and kit.get("enabled"):
+        lines.append(f"same     plugin {OWN}")
+    else:
+        run.append(["claude", "plugin", "enable" if kit else "install", OWN, "--scope", "user"])
+    for name in others:
         market = name.split("@")[1]
-        if name in installed:
+        if any(p.get("id") == name for p in installed):
             lines.append(f"same     plugin {name}")
             continue
         add = ["claude", "plugin", "marketplace", "add", MARKETS.get(market, "")]
@@ -92,7 +111,17 @@ def old_copies(target):
     names += [f"hooks/{name}" for name in HOOKS]
     found = [target / n for n in sorted(names) if (target / n).exists() and not (target / n).is_symlink()]
     moved = [p for p in found if ours(p)]
-    return moved, [p for p in found if p not in moved]
+    changed = [p for p in found if p not in moved]
+    if target / "hooks" / "guard_shell.py" in changed:  # it reads this file
+        moved = [p for p in moved if p.name != "guard_common.py"]
+    return moved, changed
+
+def called(command):
+    """The files a hook's command names."""
+    try:
+        return {Path(os.path.expandvars(os.path.expanduser(word))).resolve() for word in shlex.split(command) if "/" in word}
+    except ValueError:
+        return set()
 
 def rules(text):
     """(the new CLAUDE.md, what happens to it); None when nothing changes."""
@@ -108,7 +137,7 @@ def rules(text):
         return None, f"KEEP     CLAUDE.md: it already has {', '.join(clash)}; put `{import_line()}` in it by hand, in place of the same sections"
     return (text.rstrip() + "\n\n" if text.strip() else "") + block + "\n", "add      CLAUDE.md: one line that reads the kit's rules"
 
-def settings(cur, model, skills, gone):
+def settings(cur, model, skills, target, gone):
     """(whether anything changed, what is said about each key). Adds only what is missing, and takes out the entries of the
     hooks an earlier version registered here."""
     lines, before = [], json.dumps(cur)
@@ -146,7 +175,7 @@ def settings(cur, model, skills, gone):
         lines.append("update   settings outputStyle = 'kit:Concise', the same style from the plugin")
     for event, groups in list(cur.get("hooks", {}).items()):
         for group in groups:
-            mine = [h for h in group.get("hooks", []) if re.search(r"/hooks/(\w+\.py)$", h.get("command", "")) and f"hooks/{h['command'].rsplit('/', 1)[1]}" in gone]
+            mine = [h for h in group.get("hooks", []) if called(h.get("command", "")) & {(target / g).resolve() for g in gone if g.startswith("hooks/")}]
             for h in mine:
                 group["hooks"].remove(h)
                 lines.append(f"remove   settings hooks.{event}: {h['command']}, which the plugin registers")
@@ -169,6 +198,7 @@ def settings(cur, model, skills, gone):
     return json.dumps(cur) != before, lines or ["same     settings.json"]
 
 def write(path, text):
+    path = path.resolve()  # a link into somebody's own folder stays a link
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(path.name + ".harness-kit.tmp")
     temp.write_text(text)
@@ -193,6 +223,11 @@ def main():
 
     run, plan = plugins(wanted(a.plugins), env)
     moved, changed = old_copies(target)
+    file = target / "settings.json"
+    conf, new_settings = data(file), False
+    if a.no_settings and conf.get("outputStyle") == "Concise" and any(m.name == "Concise.md" for m in moved):
+        moved = [m for m in moved if m.name != "Concise.md"]
+        plan.append("KEEP     output-styles/Concise.md: settings.json names it, and --no-settings leaves that alone; the plugin's is called kit:Concise")
     if a.no_settings and any(m.parent.name == "hooks" for m in moved):
         moved = [m for m in moved if m.parent.name != "hooks"]
         plan.append("KEEP     hooks/: settings.json calls them, and --no-settings leaves it alone; until you take those entries out, each guard runs twice")
@@ -203,10 +238,9 @@ def main():
     if not a.no_claude_md:
         new_page, line = rules(page.read_text() if page.exists() else "")
         plan.append(line)
-    file, conf, new_settings = target / "settings.json", data(target / "settings.json"), False
     if not a.no_settings:
         skills = len([s for s in target.glob("skills/*/SKILL.md") if f"skills/{s.parent.name}" not in gone])
-        new_settings, lines = settings(conf, a.model, skills, gone)
+        new_settings, lines = settings(conf, a.model, skills, target, gone)
         plan += lines
     print(f"Claude Code harness kit, {KIT} -> {target}\n")
     print("\n".join(plan + [f"run      {' '.join(c)}" for c in run]) + "\n")
@@ -223,7 +257,8 @@ def main():
             print("Nothing changed.")
             return 0
 
-    backup = target / "backups" / f"harness-kit-{time.strftime('%Y%m%d-%H%M%S')}"
+    stamp = target / "backups" / f"harness-kit-{time.strftime('%Y%m%d-%H%M%S')}"
+    backup = next(p for p in (stamp, *(stamp.with_name(f"{stamp.name}-{n}") for n in range(2, 99))) if not p.exists())
     backup.mkdir(parents=True)
     for f in (file, page):
         if f.exists():
@@ -238,7 +273,7 @@ def main():
     for command in run:
         print(f"> {' '.join(command)}", flush=True)
         if subprocess.run(command, env=env).returncode:
-            if command[-1] in (str(KIT), "kit@harness-kit"):
+            if str(KIT) in command or OWN in command:
                 sys.exit("The plugin did not install, so nothing else was changed.")
             print("  failed: run it yourself, or open /plugin in Claude Code")
     if new_page:
@@ -250,7 +285,7 @@ def main():
     if new_settings:
         # `claude plugin install` wrote its own keys into the file since it was read
         latest = data(file)
-        settings(latest, a.model, skills, gone)
+        settings(latest, a.model, skills, target, gone)
         write(file, json.dumps(latest, indent=2, ensure_ascii=False) + "\n")
     if own:
         subprocess.run([sys.executable, KIT / "kit" / "hooks" / "session_start.py", "--links"])

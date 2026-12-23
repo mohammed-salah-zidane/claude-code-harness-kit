@@ -361,6 +361,8 @@ class Dev(Setup):
 
     def test_an_unchanged_android_test_passes(self):
         self.write("phone/gradlew", "#!/bin/sh\necho 'Task :domain:test UP-TO-DATE'\n").chmod(0o755)
+        self.assertIn("name an Android test", self.dev("test", "domain:", where="phone").stderr)
+        self.assertIn("adds two amounts", self.dev("--dry", "test", "domain:MoneyTest.adds two amounts", where="phone").stdout)
         r = self.dev("test", "domain:MoneyTest", where="phone")
         self.assertEqual((r.returncode, "nothing changed" in r.stdout), (0, True), r.stdout + r.stderr)
 

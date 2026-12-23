@@ -330,7 +330,7 @@ def named(part, tests):
     if not part.get("one"):
         raise Problem("this part cannot run single tests; .claude/dev.json can say how (one, each)")
     if part["each"] == "gradle":
-        if any(not re.fullmatch(r":?[\w:.-]+:[\w.*$-]+", t) for t in tests):
+        if any(not all(p.strip() for p in t.lstrip(":").rpartition(":")) for t in tests):
             raise Problem("name an Android test with its module: domain:MoneyTest")
         rows = [t.strip(":").rsplit(":", 1) for t in tests]
         android = [(m, "testDebugUnitTest" if "android" in text(Path(part["at"]) / m.replace(":", "/") / "build.gradle.kts").lower() else "test", n) for m, n in rows]
