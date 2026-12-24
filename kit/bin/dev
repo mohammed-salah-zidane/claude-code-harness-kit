@@ -198,11 +198,15 @@ def project(start):
 
     if conf.get("only_these") is not True:
         look(root, 2)
+    found, named = dict(parts), set()
     for name, own in conf.get("parts", {}).items():
-        folder = root / own.get("dir", parts.get(name, {}).get("dir", "."))
+        folder = root / own.get("dir", found.get(name, {}).get("dir", "."))
         if folder.is_dir():
-            same = next((p for p, v in parts.items() if (root / v["dir"]).resolve() == folder.resolve()), None)
-            base = parts.pop(same) if same else {}
+            same = next((p for p, v in found.items() if (root / v["dir"]).resolve() == folder.resolve()), None)
+            base = found[same] if same else {}
+            if same not in named:  # the file's own name takes the place of the found one; two of its parts may share a folder
+                parts.pop(same, None)
+            named.add(name)
             parts[name] = {"dir": str(folder.relative_to(root)) if folder.is_relative_to(root) else str(folder), **base, **own}
     order = [*conf.get("parts", {}), *parts]
     parts = {k: {w: c for w, c in parts[k].items() if c is not False} for k in dict.fromkeys(order) if k in parts}

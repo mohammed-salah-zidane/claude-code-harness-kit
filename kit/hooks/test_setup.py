@@ -370,6 +370,13 @@ class Dev(Setup):
     def web(self, **scripts):
         self.write("site/package.json", json.dumps({"scripts": scripts}))
 
+    def test_two_parts_of_the_file_may_share_a_folder(self):
+        for names in (("ios", "android"), ("app", "make"), ("make", "app")):
+            with self.subTest(names):
+                self.write("app/.claude/dev.json", json.dumps({"only_these": names[0] == "ios", "parts": {n: {"dir": ".", "build": f"echo {n}"} for n in names}}))
+                shown = self.dev().stdout
+                self.assertEqual([n for n in names if f"build  echo {n}\n" in shown], list(names), shown)
+
     def test_what_a_script_really_does_decides(self):
         self.web(build="rm -rf dist && echo ok", ship="npm run build && npm run deploy", out="./scripts/deploy.sh", deploy="x",
                  dev="remotion studio", test="echo 'Tests  2 passed (2)' # serve")

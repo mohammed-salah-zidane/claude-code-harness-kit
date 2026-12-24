@@ -1,27 +1,48 @@
 # Claude Code harness kit
 
-**A Claude Code setup that takes a design or a ticket to a reviewed, tested and merged pull request. It is one plugin, so every project and every teammate reads the same source.**
+**One plugin that sets up Claude Code to take a ticket or a design to a reviewed, tested pull request, and lets several sessions share one machine.**
 
-It holds four agents, six workflow skills, five guards that run by themselves, five small commands, one page of working rules and a set of tuned settings. They come from one developer's daily work on mobile apps, a website and two back ends, with everything specific to those products taken out.
+[![Release](https://img.shields.io/github/v/release/mohammed-salah-zidane/claude-code-harness-kit)](https://github.com/mohammed-salah-zidane/claude-code-harness-kit/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[Quick start](#quick-start) · [The whole flow](#the-whole-flow) · [What is in the plugin](#what-is-in-the-plugin) · [Your project](#your-project) · [A team](#a-team) · [Why it works this way](#why-it-works-this-way) · [What was measured](#what-was-measured-and-what-was-not)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo.png">
+  <img src="docs/demo.gif" alt="Two Claude Code sessions run their tests at the same time. The first holds both places in the queue, the second gets the next free one, and a guard refuses a forced push.">
+</picture>
 
-Made by Mohamed Salah ([mohammed-salah-zidane](https://github.com/mohammed-salah-zidane) on GitHub). MIT licence.
+*The kit's real commands in two small demo projects, with long lines shortened. Session 1 holds both places in the queue, and session 2 gets the next free one, before session 1's third job. Then a guard refuses a forced push.*
+
+## Install
+
+Type these two lines in Claude Code:
+
+```text
+/plugin marketplace add mohammed-salah-zidane/claude-code-harness-kit
+/plugin install kit@harness-kit
+```
+
+Restart Claude Code, open a project and type `/kit:ship-ticket` with a ticket. You need Python 3, and macOS or Linux.
+
+This brings the agents, the skills, the guards and the commands. [The full setup](#the-full-setup) adds the working rules and the settings.
+
+[What you get](#what-you-get) · [The full setup](#the-full-setup) · [The whole flow](#the-whole-flow) · [What is in the plugin](#what-is-in-the-plugin) · [Your project](#your-project) · [A team](#a-team) · [Why it works this way](#why-it-works-this-way) · [What was measured](#what-was-measured-and-what-was-not)
 
 ## What you get
+
+Four agents, six workflow skills, five guards that run by themselves, five small commands, one page of working rules and a set of tuned settings. They come from one developer's daily work on mobile apps, a website and two back ends, with everything specific to those products taken out.
 
 - **Design first.** A new feature, or a change a person can see, starts from its design. The `design-gate` skill says where the values come from, who may say that a screen matches, and what counts as progress.
 - **One command per ticket.** `/ship-ticket ABC-123` checks that the problem is real, builds every part, and takes the result through one review, one full test run and one hand test to the pull request. A log in the project lets a new session continue where the last one stopped.
 - **One command for every build and test.** `dev build`, `dev test ios` and `dev check` find the project's own commands, wait for a free place on the machine, and print only the result and the lines that failed.
+- **Several sessions on one machine.** Builds, test suites and renders of every session share one queue, and each session gets its turn. One busy project does not block the others.
 - **Every check runs once.** All of it is built, then reviewed once, then fixed in one batch, then tested once on the latest base branch.
 - **Large tasks with several builders.** `/graph` gives each part to a builder with a written contract. The builder finds its next brief by itself, and somebody else checks its work.
 - **Rules a script enforces.** Guards refuse a force push, thrown-away work, edits to generated files and a heavy build outside the queue. Settings refuse to open key files.
 - **Less context on every turn.** Helpers answer in 15 lines or fewer, long output stays in files, and the conversation is compacted at 400,000 tokens.
 - **An install you can undo.** It shows its plan first, backs up what it changes, and never overwrites a file of yours.
 
-## Quick start
+## The full setup
 
-You need Claude Code, Python 3, and macOS or Linux.
+The plugin, the working rules and the settings, from a clone:
 
 ```bash
 git clone https://github.com/mohammed-salah-zidane/claude-code-harness-kit
@@ -40,17 +61,17 @@ The installer does three things. It adds this folder as a plugin marketplace and
 
 ### Other ways to install
 
-**The plugin alone, without a clone.** You get the agents, the skills, the guards and the commands, and none of the rules or settings:
-
-```bash
-claude plugin marketplace add mohammed-salah-zidane/claude-code-harness-kit
-claude plugin install kit@harness-kit
-```
-
-For the working rules too, add this line to `~/.claude/CLAUDE.md`:
+**The two lines at the top, and the working rules.** Add this line to `~/.claude/CLAUDE.md`:
 
 ```text
 @~/.claude/plugins/marketplaces/harness-kit/kit/global-CLAUDE.md
+```
+
+To update a plugin that was installed this way, run these two commands and restart Claude Code:
+
+```bash
+claude plugin marketplace update harness-kit
+claude plugin update kit@harness-kit
 ```
 
 **Have Claude audit your setup first.** Take this way if your `~/.claude` has grown over time and you want it cleaned up, not only added to. Open Claude Code in a project you work on often and say: `Read <path to this folder>/SETUP-PROMPT.md and follow it.` Claude measures your setup, shows you one plan of what to remove, keep and add, and waits for your go. It moves files to a backup and does not delete them.
@@ -329,4 +350,4 @@ If you run it, open an issue with your start-up numbers before and after, and an
 
 ## Licence
 
-MIT, see `LICENSE`.
+Made by Mohamed Salah ([mohammed-salah-zidane](https://github.com/mohammed-salah-zidane) on GitHub). MIT licence.
