@@ -1,15 +1,20 @@
 {
-  "description": "The guards, the session's first lines, the builder's queue, and the check that copies of the setup are the same",
+  "description": "The guards, the limit on agents, the session's first lines, the builder's queue, and the check that copies of the setup are the same",
   "hooks": {
     "PreToolUse": [
       { "matcher": "Bash|Monitor", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard_shell.py\"", "timeout": 25 }] },
       { "matcher": "mcp__.*(merge_pull_request|auto_merge|pull_request_review_write)", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/merge_rule.py\"", "timeout": 25 }] },
-      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard_files.py\"", "timeout": 10 }] }
+      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard_files.py\"", "timeout": 10 }] },
+      { "matcher": "Agent", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/agent_limit.py\" --start", "timeout": 10 }] }
+    ],
+    "SubagentStart": [
+      { "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/agent_limit.py\" --began", "timeout": 10 }] }
     ],
     "SessionStart": [
       { "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/session_start.py\"", "timeout": 20 }] }
     ],
     "SubagentStop": [
+      { "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/agent_limit.py\" --stop", "timeout": 10 }] },
       { "matcher": "^(kit:)?builder$", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/builder_stop.py\"", "timeout": 90 }] }
     ],
     "Stop": [

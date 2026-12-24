@@ -46,7 +46,7 @@ Keep `GRAPH.md` current. It is what lets you compact or clear the conversation a
 Pass `model` on the call only when a node needs more or less than its default: Opus for a hard design read, Haiku for a file listing.
 
 - **Size.** A node is a piece one agent finishes well inside its turn limit. Split a larger part into nodes that run one after another. Each starts fresh from files, not from the previous node's chat.
-- **Width.** At most three nodes at once, unless the owner named another number. One builder per repository at a time, unless the project has a lane for each. Builders never share a file. Count what waits for a check: when that pile is bigger than one group, half of the builders repair differences instead of building new screens, until it is gone.
+- **Width.** As many nodes at once as there are parts ready to build. The owner's limit, when one is set, comes first: `~/.claude/bin/agents` shows it, `agents 3` sets it when the owner names a number, and a guard holds it. Builders never share a file, so in one repository each has its own lane or its own closed list. Heavy jobs still wait in the shared queue. Count what waits for a check: when that pile is bigger than one group, half of the builders repair differences instead of building new screens, until it is gone.
 - **Questions.** A node cannot ask the owner. It writes the question down and stops; you ask.
 - A node is a subagent. Start a separate full session only when the owner wants to watch or steer that node directly.
 

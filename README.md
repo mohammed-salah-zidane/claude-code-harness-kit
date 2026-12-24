@@ -67,6 +67,8 @@ A sentence in a prompt is forgotten. A script that refuses is not. The guards st
 
 Working alone, a finished pull request merges by itself. In a team it waits for its review. [One line in the project](docs/projects-and-teams.md#who-merges) decides.
 
+Every part of the work that can run on its own gets its own agent, as many as it needs. Say "use 3 agents", or run `agents 3`, at the start or while they work, and a guard [holds that number](docs/projects-and-teams.md#how-many-agents).
+
 ## What is not proven yet
 
 `ship-ticket`, `ship-design` and `release-notes` are general versions of three skills that ran 107, 9 and 7 times in one month on one app. The general versions have not run from start to end yet. The time this flow saves is not measured, and Windows is not tried. [Everything that was measured](docs/why.md#what-was-measured-and-what-was-not) has its date and its source.

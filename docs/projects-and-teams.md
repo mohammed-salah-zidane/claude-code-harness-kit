@@ -11,7 +11,7 @@ The plugin is the same in every project. What belongs to one project stays in th
 | `CLAUDE.md` | Its commands, hard rules, decisions and traps. Where it differs from the general rules, it wins. `templates/project-CLAUDE.md` is a model. | You |
 | `.claude/rules/*.md` | Rules that load only when matching files are touched: architecture, design system, languages, platform parity. `templates/rules/` has outlines. | You, or `/architecture` |
 | `.claude/dev.json` | What `dev` should run, when its own reading is not right | `dev init`, then you |
-| `.claude/kit.json` | [Who merges a pull request](#who-merges) | `/ship-ticket`, with you, on its first run |
+| `.claude/kit.json` | [Who merges a pull request](#who-merges), and [how many agents work at once](#how-many-agents) | `/ship-ticket`, with you, on its first run |
 | `.claude/ship-ticket/profile.md` | Tracker, branches, platforms, commands, devices, languages | `/ship-ticket`, with you, on its first run |
 | `.claude/ship-design/profile.md` | Where the design is and how it is read, tokens, platforms, languages | `/ship-design`, the same way |
 | `.claude/release-notes/profile.md` | Where the notes live, languages, the voice | `/release-notes`, the same way |
@@ -46,6 +46,20 @@ This is not only advice to the model. With `review`, a guard refuses these comma
 Only people with write access count. The author and bots do not. The rule on the main branch counts too, so a branch cannot switch it off for itself. When GitHub cannot be asked, or the project is on GitLab, a teammate merges on the website.
 
 A guard holds Claude, not people. To hold everyone, also switch on "Require a pull request before merging" for the branch on GitHub.
+
+## How many agents
+
+With nothing set there is no limit: every part of the work that can run on its own may have its agent at the same time. The only ceiling is Claude Code's own, 64 at the time of writing. You set a limit where you want one:
+
+| Where | How |
+|---|---|
+| The session you are in, also while agents work | Say "use 3 agents" or "use all agents", or run `agents 3` or `agents all`. `agents` alone shows the limit and how many work now. |
+| A new session | `KIT_AGENTS=3 claude` |
+| Everybody in a project | `{ "agents": 3 }` in `.claude/kit.json` |
+
+The first one that is set counts, from the top. A guard refuses an agent above the limit, and Claude waits or does that part itself. Agents that already work when you lower the limit finish their job.
+
+More agents finish sooner and use more tokens. Builds and tests still wait in the shared queue, so many agents do not mean many builds at once. The limit does not count the agents of a workflow; `CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS` does that.
 
 ## A team
 

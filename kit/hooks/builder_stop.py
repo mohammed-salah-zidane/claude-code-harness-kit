@@ -13,6 +13,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_limit
+
 def first_message(path):
     try:
         with open(path, errors="replace") as f:
@@ -29,6 +33,15 @@ def named(word, brief):
     found = re.search(rf"(?m)^{word}:\s*`?(/[^`\n]+?)`?\s*$", brief)
     return Path(found[1]) if found else None
 
+def ends(data):
+    """The builder gives its place back; with a next brief it keeps it."""
+    try:
+        if data.get("session_id"):
+            agent_limit.stop(data)
+    except (OSError, ValueError):
+        pass
+    sys.exit(0)
+
 data = json.load(sys.stdin)
 brief = first_message(data.get("agent_transcript_path") or "")
 if scratch := named("Scratch", brief):
@@ -39,7 +52,7 @@ if scratch := named("Scratch", brief):
 queue = named("Queue", brief)
 last = data.get("last_assistant_message") or ""
 if not queue or not queue.is_dir() or (queue / "STOP").exists() or re.match(r"(?i)\W*(status\W+)?blocked\b", last):
-    sys.exit(0)
+    ends(data)
 taken = queue / "taken"
 taken.mkdir(exist_ok=True)
 for path in sorted(queue.glob("*.md")):
@@ -51,3 +64,5 @@ for path in sorted(queue.glob("*.md")):
                       f"Your next brief is ready: {path}. First send the lead your short report of the brief you just finished "
                       "with SendMessage, if you have not. Then read the new brief and start it."}))
     break
+else:
+    ends(data)

@@ -18,7 +18,7 @@ The [chart on the front page](../README.md#the-whole-flow) shows the same steps 
 ## Inside a `/graph` run
 
 - **The lead plans, the builders build.** The lead writes one run file with the groups of work in the order a person meets them. One fresh `reviewer` on the strongest model reads only the plan and the list of designs, once, and answers in ten lines: what is missing, what is in the wrong order, what will be built twice.
-- **Every builder gets a contract:** the goal, what to read, which files it may change, the checks that prove it is done, and how long its answer may be. Four builders at most work at once.
+- **Every builder gets a contract:** the goal, what to read, which files it may change, the checks that prove it is done, and how long its answer may be. Every part that is ready gets its builder at once, unless you [set a limit](projects-and-teams.md#how-many-agents).
 - **Nobody waits for the lead.** The lead writes the next briefs ahead into each builder's queue folder. When a builder finishes, a hook tidies what it left behind and hands it the next brief.
 - **Nobody signs off their own work.** A builder compiles and moves on. The lead, or a `tester` that did not build it, compares the running app with the design and sends one list of exact fixes per group.
 - **Every step that compiles is committed** on the feature branch, so a run that stops loses nothing.

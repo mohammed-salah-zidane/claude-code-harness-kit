@@ -12,7 +12,6 @@ Merge these into your own files. Do not replace a file with them.
 | `workflowSizeGuideline` | `small` | A workflow aims for fewer than 5 agents unless you ask for more. |
 | `skillListingBudgetFraction` | `0.005` | Halves the skill listing. Set it only if you still have many skills; the least-used lose their descriptions first. |
 | `outputStyle` | `kit:Concise` | Optional. The style comes with the plugin. |
-| `env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` | `3` | Caps how many subagents run at once. The default is 20. |
 | `permissions.ask` | `Workflow` | Claude Code asks you before any workflow starts. |
 | `permissions.deny` | Key and signing files | Claude cannot read an `.env` file, a certificate, a keystore or a service account file, in any project. |
 
@@ -21,6 +20,7 @@ The plugin registers its own hooks, so nothing about them goes into `settings.js
 | Hook | When | What it does |
 |---|---|---|
 | `guard_shell.py` | Before a shell command | Refuses a force push, a push to `main`, thrown-away work, a skipped git hook, the Chrome app started for a picture, the Mac's own language settings, and a heavy build outside the queue. It reads the command the way the shell does, so a quoted word in a commit message is not a command. |
+| `agent_limit.py` | Before an agent starts, and when it ends | Counts the agents and refuses one above the limit you set with `agents 3`. Without a limit it only counts. |
 | `guard_files.py` | Before an edit | Refuses edits to generated files and names what to edit instead. |
 | `session_start.py` | When a session starts | Prints the branch, the files not committed, and the page that says where the work stands. |
 | `builder_stop.py` | When a `kit:builder` finishes | Tidies its scratch folder and hands it the next brief from its queue folder. |
@@ -35,6 +35,7 @@ Leave these out:
 - `advisorModel`. The rules never consult the advisor.
 
 - `ENABLE_TOOL_SEARCH`. Set to `auto`, it stops deferring tools once few MCP servers are connected, and loads every tool definition up front.
+- `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`, unless you want one ceiling for every session. The kit's `agents` command sets a limit per session or project and changes it while you work.
 - `CLAUDE_CODE_SUBAGENT_MODEL`. It would also lower the model of `/code-review`'s reviewers. The kit's agents name their own model.
 
 ## `project-settings.json` goes into a project's `.claude/settings.json`

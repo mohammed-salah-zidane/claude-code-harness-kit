@@ -20,7 +20,7 @@ class Setup(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name).resolve()
         (self.home / ".claude" / "bin").mkdir(parents=True)
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("HEAVY", "CLEAN", "SYNC", "SETUP"))}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("HEAVY", "CLEAN", "SYNC", "SETUP", "KIT_", "CLAUDE_CODE_SESSION"))}
         self.env |= {"HOME": str(self.home), "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "me@x.y",
                      "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "me@x.y", "PYTHONDONTWRITEBYTECODE": "1"}
 
@@ -330,10 +330,13 @@ class Heavy(Setup):
         (self.home / ".claude/bin/heavy").write_text((BIN / "heavy").read_text())
         (self.home / ".claude/bin/heavy").chmod(0o755)
         self.write("app/.claude/dev.json", json.dumps({"parts": {"a": {"dir": ".", "build": "true", "queued": {"build": True}}}}))
-        q = {"HEAVY_DIR": str(self.home / "q"), "HEAVY_SLOTS": "1", "SETUP_HOME": str(self.home / ".claude"), "DEV_RUNS": str(self.home / "runs")}
-        first = subprocess.Popen([str(BIN / "heavy"), "sleep", "3"], env={**self.env, **q}, stderr=subprocess.DEVNULL)
-        time.sleep(0.4)
-        self.assertRegex(self.run_it(BIN / "dev", "build", cwd=self.home / "app", **q).stdout, r"a build: passed in \d s after waiting [2-4] s")
+        q = {"HEAVY_DIR": str(self.home / "q"), "HEAVY_SLOTS": "1", "SETUP_HOME": str(self.home / ".claude"), "DEV_RUNS": str(self.home / "runs"),
+             "CLAUDE_CODE_SESSION_ID": "one"}                               # another session would get the place that is kept free
+        first = subprocess.Popen([str(BIN / "heavy"), "sleep", "6"], env={**self.env, **q}, stderr=subprocess.DEVNULL)
+        until = time.time() + 20
+        while time.time() < until and not self.shown()[0]:               # a busy machine starts it late
+            pass
+        self.assertRegex(self.run_it(BIN / "dev", "build", cwd=self.home / "app", **q).stdout, r"a build: passed in \d+ s after waiting [1-9]\d* s")
         first.wait()
 
     def test_a_job_inside_a_job_shares_its_place(self):
@@ -615,6 +618,98 @@ class Sync(Setup):
         self.assertEqual(stop(stop_hook_active=True), "")
         self.assertEqual(stop(transcript_path=str(self.write("other.jsonl", "nothing"))), "")
 
+class Agents(Setup):
+    def hook(self, word, cwd=None, session="s1", **more):
+        return self.run_it(HOOKS / "agent_limit.py", word, given={"session_id": session, "cwd": str(cwd or self.home), "tool_name": "Agent", **more})
+
+    def ask(self, **more):
+        return self.hook("--start", **more).returncode == 0
+
+    def runs(self, name, **more):
+        self.assertTrue(self.ask(**more))
+        self.hook("--began", agent_id=name, agent_type="kit:scout", **more)
+
+    def agents(self, *words, session="s1", **env):
+        return self.run_it(BIN / "agents", *words, CLAUDE_CODE_SESSION_ID=session, **env)
+
+    def test_without_a_setting_there_is_no_limit(self):
+        for n in range(25):
+            self.runs(f"a{n}")
+        self.assertIn("no limit", self.agents().stdout)
+        self.assertIn("25 work now", self.agents().stdout)
+
+    def test_a_limit_set_while_agents_work(self):
+        self.runs("a")
+        self.runs("b")
+        self.assertIn("At most 2", self.agents("2").stdout)
+        r = self.hook("--start")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("2 work now", r.stderr)
+        self.assertTrue(self.ask(session="s2"))                          # another session has its own
+        self.hook("--stop", agent_id="a", agent_type="kit:scout")
+        self.assertTrue(self.ask())
+        self.assertFalse(self.ask())                                     # the place is taken before the agent starts
+        self.agents("all")
+        self.assertTrue(self.ask())
+
+    def test_the_session_wins_over_its_start_and_over_the_project(self):
+        repo = self.repo("app")
+        self.write("app/.claude/kit.json", '{"agents": 1}')
+        self.write("app/src/x")
+        self.runs("a", cwd=repo / "src")
+        self.assertFalse(self.ask(cwd=repo / "src"))
+        env = {"KIT_AGENTS": "2"}
+        given = {"session_id": "s1", "cwd": str(repo)}
+        self.assertEqual(self.run_it(HOOKS / "agent_limit.py", "--start", given=given, **env).returncode, 0)
+        self.assertEqual(self.run_it(HOOKS / "agent_limit.py", "--start", given=given, **env).returncode, 2)
+        self.agents("3")
+        self.assertEqual(self.run_it(HOOKS / "agent_limit.py", "--start", given=given, **env).returncode, 0)
+        self.assertIn("At most 1 agents", self.run_it(HOOKS / "session_start.py", given={"cwd": str(repo)}).stdout)
+
+    def test_many_at_the_same_moment(self):
+        self.agents("3")
+        given = json.dumps({"session_id": "s1", "cwd": str(self.home)})
+        started = [subprocess.Popen([str(HOOKS / "agent_limit.py"), "--start"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=self.env) for _ in range(8)]
+        for p in started:
+            p.stdin.write(given)
+            p.stdin.close()
+        self.assertEqual(sorted(p.wait() for p in started), [0] * 3 + [2] * 5)
+
+    def test_a_lost_agent_gives_its_place_back(self):
+        self.agents("1")
+        self.runs("a")
+        file = self.home / ".claude/state/kit-agents/s1.json"
+        data = json.loads(file.read_text())
+        data["works"]["a"]["at"] -= 3 * 3600
+        file.write_text(json.dumps(data))
+        self.assertTrue(self.ask())
+        data = json.loads(file.read_text())
+        data["asked"] = [time.time() - 300]
+        file.write_text(json.dumps(data))
+        self.assertTrue(self.ask())
+
+    def test_a_builder_with_a_next_brief_keeps_its_place(self):
+        queue = self.home / "queue"
+        queue.mkdir()
+        (queue / "01-a.md").write_text("x")
+        log = self.write("agent.jsonl", json.dumps({"type": "user", "message": {"content": f"Queue: {queue}\n"}}) + "\n")
+        given = {"session_id": "s1", "agent_id": "b", "agent_type": "kit:builder", "agent_transcript_path": str(log), "last_assistant_message": "Done."}
+        self.agents("1")
+        self.runs("b")
+        for left in ("1 work now", "0 work now"):
+            self.hook("--stop", **{k: v for k, v in given.items() if k != "session_id"})
+            self.assertEqual(self.run_it(HOOKS / "builder_stop.py", given=given).returncode, 0)
+            self.assertIn(left, self.agents().stdout)
+
+    def test_odd_words_change_nothing(self):
+        self.agents("2")
+        for words in (("many",), ("-1",), ("2", "3"), ("1.5",)):
+            self.assertNotEqual(self.agents(*words).returncode, 0, words)
+        self.assertIn("At most 2", self.agents().stdout)
+        self.write("app/.claude/kit.json", "not json")
+        self.assertTrue(self.ask(cwd=self.home / "app", session="s3"))
+        self.assertNotEqual(self.run_it(BIN / "agents", "2").returncode, 0)
+
 class Start(Setup):
     def test_it_says_where_the_work_stands(self):
         repo = self.repo("app")
@@ -633,16 +728,16 @@ class Plugin(Setup):
 
     def copy(self, where):
         """The parts of the kit that the addresses need, in a folder as Claude Code keeps a downloaded version."""
-        for part in ("hooks/session_start.py", "hooks/merge_rule.py", "bin/heavy", ".claude-plugin/plugin.json"):
+        for part in ("hooks/session_start.py", "hooks/merge_rule.py", "hooks/agent_limit.py", "bin/heavy", ".claude-plugin/plugin.json"):
             self.write(f"{where}/{part}", (HOOKS.parent / part).read_text()).chmod(0o755)
         return self.home / where
 
     def test_every_hook_it_names_can_run(self):
         listed = json.loads((HOOKS / "hooks.json").read_text())["hooks"]
         commands = [h["command"] for groups in listed.values() for g in groups for h in g["hooks"]]
-        self.assertEqual(len(commands), 6)
+        self.assertEqual(len(commands), 9)
         for c in commands:
-            path = Path(c.strip('"').replace("${CLAUDE_PLUGIN_ROOT}", str(HOOKS.parent)))
+            path = Path(c.split('"')[1].replace("${CLAUDE_PLUGIN_ROOT}", str(HOOKS.parent)))
             self.assertTrue(os.access(path, os.X_OK), c)
 
     def test_every_file_its_texts_name_exists(self):

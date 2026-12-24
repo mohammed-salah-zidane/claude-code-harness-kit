@@ -2,7 +2,7 @@
 
 [Back to the front page](../README.md)
 
-Four agents, six workflow skills, six guards and hooks that run by themselves, five small commands, one page of working rules and a set of tuned settings. They come from one developer's daily work on mobile apps, a website and two back ends, with everything specific to those products taken out.
+Four agents, six workflow skills, seven guards and hooks that run by themselves, six small commands, one page of working rules and a set of tuned settings. They come from one developer's daily work on mobile apps, a website and two back ends, with everything specific to those products taken out.
 
 Skills and agents carry the plugin's name. `/kit:graph` and plain `/graph` start the same skill, unless your project or your own `~/.claude/skills` has one called `graph`; then the plain name is yours.
 
@@ -36,6 +36,7 @@ They are on the PATH in every Claude Code session. They also have fixed addresse
 |---|---|
 | `dev` | Builds, tests, checks and runs any project through its own commands: Makefile, package.json, Xcode, Gradle, Flutter, .NET, Cargo, Go and Python. It runs one test or all of them, keeps the long output in a file, skips full tests that already passed on exactly the same files, and never deploys, releases or cleans. Where it guesses wrong, `dev init` writes `.claude/dev.json` for you to correct. |
 | `heavy <command>` | One queue for builds, suites and renders of every session on the machine. Two run at a time, and a third while memory is not short. The next place goes to the session with the fewest running jobs, so one busy session never blocks the others. None starts below 10 GB of free disk. |
+| `agents` | [How many agents](projects-and-teams.md#how-many-agents) may work at once in this session: `agents 3`, `agents all`. With nothing set there is no limit. |
 | `device` | The simulators and emulators that every session reuses, and the ones made for one task. `device done <task>` removes those. |
 | `clean` | Sizes by kind, and deletes only the kinds you approved. Nothing is approved at the start. |
 | `sync-setup` | Keeps files the same in several folders when they must be copied, keeps local parts local, and stops a private name or a key on its way to a public copy. Most people never need it. |
@@ -46,15 +47,16 @@ They are on the PATH in every Claude Code session. They also have fixed addresse
 |---|---|---|
 | `guard_shell.py` | Before a shell command | Refuses a force push, a push to `main` where work goes through `develop`, thrown-away work, a skipped git hook, a pull request that goes round the project's own gate, a heavy job outside the queue, and a new device when one exists. It reads the command as the shell does, so a quoted word in a commit message is not a command. |
 | `merge_rule.py` | Before a merge | In a project that [waits for a teammate's review](projects-and-teams.md#who-merges), refuses a merge without the approval, an automatic merge and an approval given by Claude. In every other project it does nothing. |
+| `agent_limit.py` | Before an agent starts, and when it ends | Counts the agents of the session and refuses one above the limit you set. Without a limit it only counts. |
 | `guard_files.py` | Before an edit | Refuses edits to generated files and names what to edit instead. |
-| `session_start.py` | When a session starts | Says where the work stands: the branch, the files not committed, the page that names the next step, the parts `dev` can build, jobs in the queue and a disk that is nearly full. |
+| `session_start.py` | When a session starts | Says where the work stands: the branch, the files not committed, the page that names the next step, a limit on agents when one is set, the parts `dev` can build, jobs in the queue and a disk that is nearly full. |
 | `builder_stop.py` | When a builder finishes | Tidies its scratch folder and hands it the next brief from its queue. |
 | `setup_stop.py` | When a turn ends | Does nothing unless you use `sync-setup`; then a turn that changed a shared file does not end while the copies differ. |
 
 ## Rules and settings
 
 - `kit/global-CLAUDE.md` is one page: writing, design first, the order of one task, reviews, tests, subagents, the second look, the machine, tokens, artifacts, recommendations and changes to the setup.
-- `templates/settings/README.md` gives the reason for each setting: a compact window of 400,000 tokens, effort `high`, three subagents at once, an approval before any workflow, and key files that no session may open.
+- `templates/settings/README.md` gives the reason for each setting: a compact window of 400,000 tokens, effort `high`, an approval before any workflow, and key files that no session may open.
 - `kit:Concise` is an output style for short answers that keep every caveat and every piece of bad news.
 
 ## What is in the folder
