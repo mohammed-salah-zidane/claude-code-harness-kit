@@ -27,25 +27,27 @@ The working rules and the tuned settings are a second step: see [the full setup]
 ## The whole flow
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 340, "nodeSpacing": 36, "rankSpacing": 30}}}%%
 flowchart TD
-  classDef default stroke:#2f7257,stroke-width:1.5px
-  classDef done stroke:#c42d17,stroke-width:3px
-  I[An idea, a ticket or a bug] --> V{Can a person see the change?}
-  V -- yes --> D[Its design; made first and approved when there is none]
-  V -- no --> P
-  D --> P[Check that the problem is real, and write the plan]
-  P --> S{How big is it?}
+  classDef default fill:transparent,stroke:#3f8267,stroke-width:1.5px
+  classDef red fill:transparent,stroke:#d9482f,stroke-width:3px
+  I[A ticket, a bug or an idea] --> V{Is it real?}
+  V -- no --> X[Stop, with the reason on the ticket]:::red
+  V -- yes --> C{Can a person see it?}
+  C -- yes --> D[Its design. When there is none, it is made first and you approve it]
+  C -- no --> P[The plan]
+  D --> P
+  P --> S{How big?}
   S -- one change --> B[Build all of it, with its tests]
-  S -- separable parts --> G["/graph: a second look at the plan, then builders with contracts"]
-  G --> B2[Each group of screens is checked in the running app by somebody else]
-  B2 --> R
+  S -- several parts --> G["/graph: one second look at the plan, then builders with contracts"]
+  G --> L[The lead checks every part. Screens are compared with the design in the running app]
   B --> R[One code review of the whole change]
-  R --> F[All fixes in one batch, and one quick review of the batch]
-  F --> M[Bring in the latest base branch]
-  M --> T[The full tests, once]
-  T --> H[One hand test per platform, at the same time]
+  L --> R
+  R --> F[All fixes in one batch, then one quick review of that batch]
+  F --> T[The latest base branch in, then the full tests, once]
+  T --> H[One hand test per platform, side by side. Only failed cases run again]
   H --> PR[Pull request, opened ready with its evidence]
-  PR --> E[Merge]:::done
+  PR --> E[Merge]:::red
 ```
 
 [Every step in words](docs/flow.md), and what happens inside a `/graph` run.

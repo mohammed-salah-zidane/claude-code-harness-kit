@@ -4,8 +4,8 @@
 
 The [chart on the front page](../README.md#the-whole-flow) shows the same steps with their decisions.
 
-1. **It starts from the design.** For anything a person sees, the design is the source of the places, sizes, words, taps and motion. When there is no design, it is made first and you approve it. A spec adds only what a design cannot show: money rules, data, permissions and limits.
-2. **The problem is checked before the code.** `/ship-ticket` reads the ticket and its comments, finds the path a real person takes, and rejects a ticket that has none. The plan goes into a log in the project, not into a separate document.
+1. **The problem is checked before the code.** `/ship-ticket` reads the ticket and its comments, finds the path a real person takes, and rejects a ticket that has none. The plan goes into a log in the project, not into a separate document.
+2. **Then the design, before the plan.** For anything a person sees, the design is the source of the places, sizes, words, taps and motion. When there is no design, it is made first and you approve it. A spec adds only what a design cannot show: money rules, data, permissions and limits.
 3. **The size decides who builds.** One change is built in the main session. One helper is fine for a second platform, a wide search or a device test. A task with several separable parts runs as `/graph`, and only you start one.
 4. **All of it is built, with its tests, before anything is checked.** The case list for the hand test is written here too, while the change is fresh.
 5. **One review.** `/code-review high` reads the whole change once, as a senior reviewer would: bugs, business rules, the product's key paths, the project's architecture, maintainability and scale.
