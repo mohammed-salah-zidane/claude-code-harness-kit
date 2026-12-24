@@ -208,6 +208,10 @@ class Review(Setup):
         self.assertEqual(self.asks("gh pr create --fill", repo, self.log(self.spoken)), 2)
         self.assertEqual(self.asks("cd /tmp && cd " + str(repo) + " && gh pr create --fill", self.home, self.log(self.spoken)), 2)
         self.assertEqual(self.asks("gh pr create --draft --fill", repo, self.log(self.spoken)), 0)
+        self.run_it("git", "switch", "-q", "main", cwd=repo)
+        self.assertEqual(self.asks("gh pr create --head me:fix/one --fill", repo, self.log(self.spoken)), 2)
+        self.assertEqual(self.asks("gh pr create --fill", repo, self.log(self.spoken)), 0)
+        self.run_it("git", "switch", "-q", "fix/one", cwd=repo)
         for row in (self.called, self.typed):
             self.assertEqual(self.asks("gh pr create --fill", repo, self.log(row)), 0)
 
@@ -243,7 +247,8 @@ class Review(Setup):
     def test_a_gate_may_name_its_repository_after_the_word(self):
         docs, log = self.repo("docs"), self.log(self.spoken)
         self.task("back end")
-        for command in ('gate.py create -C "../back end" --title x', "gate.py -C '../back end' create --title x", "gate.py create -C ../back\\ end --title x"):
+        for command in ('gate.py create -C "../back end" --title x', "gate.py -C '../back end' create --title x", "gate.py create -C ../back\\ end --title x",
+                        "python3 \"/x/My Docs/gate.py\" create -C '../back end' --title x", "/x/My\\ Docs/gate.py create -C '../back end' --title x"):
             self.assertEqual(self.asks(command, docs, log), 2, command)
 
     def test_a_session_of_the_project_around_it_may_have_reviewed(self):

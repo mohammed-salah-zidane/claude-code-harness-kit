@@ -140,9 +140,10 @@ def refused(command, start, seg, folder, data):
         if not same(where, named[1] if named else ""):
             continue
         pull = None if word in ("create", "new") else merge_rule.pull_of(re.sub(rf"\s{word}\b", " merge", text, count=1))[0]
-        if why := missing(where, data, pull):
+        head = re.search(r"\s(?:-H|--head)[\s=]['\"]?([^\s'\"]+)", text) if pull is None else None
+        if why := missing(where, data, pull, head[1].split(":")[-1] if head else ""):
             return why
-    for m in re.finditer(start + rf"((?:\S*python3?\s+)?\S*gate\.py\b{seg}?\s(create|open|ready|merge)\b{seg})", command):
+    for m in re.finditer(start + rf"((?:\S*python3?\s+)?(?:\"[^\"\n]*gate\.py\"|'[^'\n]*gate\.py'|(?:\\.|\S)*gate\.py)(?=\s){seg}?\s(create|open|ready|merge)\b{seg})", command):
         text, word = m[1], m[2]
         inside = re.search(r"\s-C\s+(\"[^\"]+\"|'[^']+'|(?:\\.|\S)+)", text)
         where = os.path.join(folder(text), os.path.expanduser(re.sub(r"\\(.)", r"\1", inside[1].strip("'\"")))) if inside else folder(text)
