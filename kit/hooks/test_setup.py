@@ -461,12 +461,18 @@ class Dev(Setup):
         self.write(".claude/bin/heavy")
         self.assertIn("test -- --grep login   (in ., in the queue)", self.dev("test", "--dry", "--", "--grep", "login", where="site").stdout)
 
+    def started(self):
+        """Waits until the build itself runs; on a busy machine that takes longer than any fixed pause."""
+        end = time.time() + 40
+        while not (self.home / "app/started").exists() and time.time() < end:
+            time.sleep(0.05)
+
     def test_two_runs_at_once_keep_their_own_result(self):
-        self.write("app/Makefile", "test:\n\t@cat n; sleep 1.5; echo\n")
+        self.write("app/Makefile", "test:\n\t@cat n; touch started; sleep 1.5; echo\n")
         env = {**self.env, "DEV_RUNS": str(self.home / "runs"), "SETUP_HOME": str(self.home / ".claude")}
         self.write("app/n", "Ran 5 tests in 1s")
         one = subprocess.Popen([str(BIN / "dev"), "test", "make"], cwd=self.app, env=env, stdout=subprocess.PIPE, text=True)
-        time.sleep(0.9)
+        self.started()
         self.write("app/n", "Ran 2 tests in 1s")
         two = self.dev("test", "make")
         self.assertIn("5 tests", one.communicate()[0])
@@ -505,12 +511,12 @@ class Dev(Setup):
         self.assertEqual(self.dev("test", "tests/test_upload.py", where="py").returncode, 0)
 
     def test_stopping_it_stops_the_build(self):
-        self.write("app/Makefile", "build:\n\t@true && sleep 59.3; true\n")
+        self.write("app/Makefile", "build:\n\t@touch started; sleep 59.3; true\n")
         job = subprocess.Popen([str(BIN / "dev"), "build", "make"], cwd=self.app, stdout=subprocess.DEVNULL,
                                env={**self.env, "DEV_RUNS": str(self.home / "runs"), "SETUP_HOME": str(self.home / ".claude")})
-        time.sleep(1.5)
+        self.started()
         job.terminate()
-        self.assertEqual(job.wait(10), 143)
+        self.assertEqual(job.wait(40), 143)
         self.assertNotEqual(subprocess.run(["pgrep", "-f", "^sleep 59.3"], capture_output=True).returncode, 0)
 
     def test_an_empty_folder(self):
