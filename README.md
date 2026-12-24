@@ -26,29 +26,12 @@ The working rules and the tuned settings are a second step: see [the full setup]
 
 ## The whole flow
 
-```mermaid
-%%{init: {"flowchart": {"wrappingWidth": 340, "nodeSpacing": 36, "rankSpacing": 30}}}%%
-flowchart TD
-  classDef default fill:transparent,stroke:#3f8267,stroke-width:1.5px
-  classDef red fill:transparent,stroke:#d9482f,stroke-width:3px
-  I[A ticket, a bug or an idea] --> V{Is it real?}
-  V -- no --> X[Stop, with the reason on the ticket]:::red
-  V -- yes --> C{Can a person see it?}
-  C -- yes --> D[Its design. When there is none, it is made first and you approve it]
-  C -- no --> P[The plan]
-  D --> P
-  P --> S{How big?}
-  S -- one change --> B[Build all of it, with its tests]
-  S -- several parts --> G["/graph: one second look at the plan, then builders with contracts"]
-  G --> L[The lead checks every part. Screens are compared with the design in the running app]
-  B --> R[One code review of the whole change]
-  L --> R
-  R --> F[All fixes in one batch, then one quick review of that batch]
-  F --> T[The latest base branch in, then the full tests, once]
-  T --> H[One hand test per platform, side by side. Only failed cases run again]
-  H --> PR[Pull request, opened ready with its evidence]
-  PR --> E[Merge]:::red
-```
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/flow-phone-dark.svg">
+  <source media="(max-width: 600px)" srcset="docs/images/flow-phone-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/flow-dark.svg">
+  <img width="100%" src="docs/images/flow-light.svg" alt="The whole flow. Before the code: a ticket, a bug or an idea is checked. If it is not real, the work stops with the reason on the ticket. If a person can see the change, its design comes next; when there is none, it is made first and you approve it. Then the plan. The code: one change is built whole, with its tests. Several parts run as /graph: one second look at the plan, builders with contracts, and the lead checks every part. The checks, each once: one review of the whole change, all fixes in one batch with one quick review, the latest base branch and then the full tests, one hand test per platform, and a pull request that opens ready with its evidence. Then the merge.">
+</picture>
 
 [Every step in words](docs/flow.md), and what happens inside a `/graph` run.
 
