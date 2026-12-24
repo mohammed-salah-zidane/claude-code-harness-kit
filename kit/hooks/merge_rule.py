@@ -119,10 +119,11 @@ def refused(command, start, seg, folder):
                 return "this project's pull requests wait for a teammate, so none is merged automatically or past its rules"
             if why := missing(where, *pull_of(m[1])):
                 return f"this pull request is not ready to merge: {why}"
-    for m in re.finditer(start + rf"((?:\S*python3?\s+)?\S*gate\.py\b{seg}?\bmerge\s+(\d+))", command):
+    for m in re.finditer(start + rf"((?:\S*python3?\s+)?\S*gate\.py\b{seg}?\smerge\b{seg})", command):
         inside = re.search(r"\s-C\s+(\S+)", m[1])
         where = os.path.join(folder(m[1]), inside[1].strip("'\"") if inside else "")
-        if why := missing(where, m[2]):
+        pull = re.search(r"\smerge\b.*?\s(\d+|https?://\S+)(?=\s|$)", m[1])
+        if why := missing(where, pull[1] if pull else ""):
             return f"this pull request is not ready to merge: {why}"
     others = (rf"glab\s+mr\s+(merge|approve)\b{seg}", rf"gh\s+api\b{seg}\bpulls/\d+/merge\b", rf"gh\s+api\b{seg}\b(mergePullRequest|enablePullRequestAutoMerge)\b")
     for other in others:

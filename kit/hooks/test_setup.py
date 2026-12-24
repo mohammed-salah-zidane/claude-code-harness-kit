@@ -152,7 +152,7 @@ class Guards(Setup):
     def test_the_gate_and_the_merge_tools_wait_too(self):
         repo = self.team("gated")
         self.write("gated/scripts/gate.py")
-        self.check(["scripts/gate.py merge 3", "python3 scripts/gate.py -C . merge 3"], ["scripts/gate.py check"], cwd=repo)
+        self.check(["scripts/gate.py merge 3", "python3 scripts/gate.py -C . merge 3", "scripts/gate.py merge -C . 3", f"{repo}/scripts/gate.py merge 3"], ["scripts/gate.py check"], cwd=repo)
         solo = self.repo("solo")
         for tool, given, wanted in (("mcp__github__merge_pull_request", {"owner": "a", "repo": "b", "pullNumber": 3}, 2),
                                     ("mcp__ccd_pr__set_auto_merge", {"enabled": True}, 2), ("mcp__ccd_pr__set_auto_merge", {"enabled": False}, 0),
