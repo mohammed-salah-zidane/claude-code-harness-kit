@@ -24,6 +24,32 @@ Restart Claude Code, open a project and type `/kit:ship-ticket` with a ticket. T
 
 The working rules and the tuned settings are a second step: see [the full setup](docs/install.md). It shows its plan first and backs up what it changes.
 
+## The whole flow
+
+```mermaid
+flowchart TD
+  classDef default stroke:#2f7257,stroke-width:1.5px
+  classDef done stroke:#c42d17,stroke-width:3px
+  I[An idea, a ticket or a bug] --> V{Can a person see the change?}
+  V -- yes --> D[Its design; made first and approved when there is none]
+  V -- no --> P
+  D --> P[Check that the problem is real, and write the plan]
+  P --> S{How big is it?}
+  S -- one change --> B[Build all of it, with its tests]
+  S -- separable parts --> G["/graph: a second look at the plan, then builders with contracts"]
+  G --> B2[Each group of screens is checked in the running app by somebody else]
+  B2 --> R
+  B --> R[One code review of the whole change]
+  R --> F[All fixes in one batch, and one quick review of the batch]
+  F --> M[Bring in the latest base branch]
+  M --> T[The full tests, once]
+  T --> H[One hand test per platform, at the same time]
+  H --> PR[Pull request, opened ready with its evidence]
+  PR --> E[Merge]:::done
+```
+
+[Every step in words](docs/flow.md), and what happens inside a `/graph` run.
+
 ## Two sessions, one machine
 
 <picture>

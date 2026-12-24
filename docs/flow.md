@@ -2,25 +2,7 @@
 
 [Back to the front page](../README.md)
 
-```mermaid
-flowchart TD
-  I[An idea, a ticket or a bug] --> V{Can a person see the change?}
-  V -- yes --> D[Its design; made first and approved when there is none]
-  V -- no --> P
-  D --> P[Check that the problem is real, and write the plan]
-  P --> S{How big is it?}
-  S -- one change --> B[Build all of it, with its tests]
-  S -- separable parts --> G["/graph: a second look at the plan, then builders with contracts"]
-  G --> B2[Each group of screens is checked in the running app by somebody else]
-  B2 --> R
-  B --> R[One code review of the whole change]
-  R --> F[All fixes in one batch, and one quick review of the batch]
-  F --> M[Bring in the latest base branch]
-  M --> T[The full tests, once]
-  T --> H[One hand test per platform, at the same time]
-  H --> PR[Pull request, opened ready with its evidence]
-  PR --> E[Merge]
-```
+The [chart on the front page](../README.md#the-whole-flow) shows the same steps with their decisions.
 
 1. **It starts from the design.** For anything a person sees, the design is the source of the places, sizes, words, taps and motion. When there is no design, it is made first and you approve it. A spec adds only what a design cannot show: money rules, data, permissions and limits.
 2. **The problem is checked before the code.** `/ship-ticket` reads the ticket and its comments, finds the path a real person takes, and rejects a ticket that has none. The plan goes into a log in the project, not into a separate document.
