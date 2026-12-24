@@ -292,7 +292,7 @@ def main():
     print(f"\nDone. Backup and undo steps: {backup}\nNext:\n"
           "  1. Restart every open Claude Code session: one that was open keeps no guards and no agents of the kit until then.\n"
           "  2. Run /context to see what loads at start-up.\n"
-          "  3. MCP servers and third-party skills are not installed by this script: README.md lists each, with the command to add it.\n"
+          "  3. MCP servers and third-party skills are not installed by this script: docs/original-setup.md lists each, with the command to add it.\n"
           "  4. In each project, the first /ship-ticket, /ship-design or /release-notes run writes that project's profile with you.")
     return 0
 

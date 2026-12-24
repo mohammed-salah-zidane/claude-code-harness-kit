@@ -4,7 +4,7 @@ I want you to audit my whole Claude Code setup on this machine, clean it, and in
 
 This file comes from a rebuild that someone else did on their own machine in November 2026, on Claude Code 2.1.325. The lessons and the kit are theirs. My machine, my projects and my plugins are different, so measure here first, and show me one plan before you remove or overwrite anything.
 
-This file sits in a kit folder. Paths such as `kit/agents/` and `templates/` are relative to the folder this file is in. `README.md` there explains the ideas and lists everything the original setup runs, and `install.sh` installs the kit.
+This file sits in a kit folder. Paths such as `kit/agents/` and `templates/` are relative to the folder this file is in. `docs/why.md` there explains the ideas, `docs/original-setup.md` lists everything the original setup runs, and `install.sh` installs the kit.
 
 ## What I want
 
@@ -211,7 +211,7 @@ When compacting, keep: the task or ticket and the current step, the paths of any
 
 ## Step 8. Compare my setup with the original
 
-`README.md` in this folder describes the whole flow, and `docs/original-setup.md` lists the skills, plugins and MCP servers it uses, by role, with how often each was used. After the cleanup:
+`docs/flow.md` in this folder describes the whole flow, and `docs/original-setup.md` lists the skills, plugins and MCP servers it uses, by role, with how often each was used. After the cleanup:
 
 - For each role in that section that matches the work I do, tell me which of my own skills fills it, and which roles I have nothing for. Do not install third-party skills for me; name them and let me choose.
 - If I have plugins that act through hooks on every session, show me their always-on cost and what their hooks inject, and let me decide.
