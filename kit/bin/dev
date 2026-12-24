@@ -413,7 +413,7 @@ def one_run(name, part, word, tests, extra, conf, root, dry, again):
         code, said = 1, said + "\nerror: no test ran; is the name right?"
     tells = f"{count[0]} tests, {count[1]} failed" if count else "" if word != "test" else \
         "nothing changed since Gradle last ran them" if kept_by_gradle and code == 0 else "no test count in the output"
-    head = f"{name} {word}: {'passed' if code == 0 else 'the disk is too full' if code == 75 else f'FAILED ({code})'} in {seconds(took - waited)}" + (f" after waiting {seconds(waited)}" if waited else "") + (f", {tells}" if tells else "")
+    head = f"{name} {word}: {'passed' if code == 0 else 'the disk is too full' if code == 75 else f'FAILED ({code})'} in {seconds(max(0, took - waited))}" + (f" after waiting {seconds(waited)}" if waited else "") + (f", {tells}" if tells else "")
     lines = []
     if code:
         rows = [re.sub(r"\x1b\[[\d;]*[A-Za-z]", "", r).strip()[:220] for r in said.splitlines()]
