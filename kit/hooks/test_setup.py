@@ -240,6 +240,29 @@ class Review(Setup):
         self.log(self.called, path="log/subagents/agent-1.jsonl")
         self.assertEqual(self.asks("gh pr create --fill", other, log), 0)
 
+    def test_a_gate_may_name_its_repository_after_the_word(self):
+        docs, log = self.repo("docs"), self.log(self.spoken)
+        self.task("back end")
+        for command in ('gate.py create -C "../back end" --title x', "gate.py -C '../back end' create --title x", "gate.py create -C ../back\\ end --title x"):
+            self.assertEqual(self.asks(command, docs, log), 2, command)
+
+    def test_a_session_of_the_project_around_it_may_have_reviewed(self):
+        outer, log = self.repo("outer"), self.log(self.spoken)
+        inner = self.task("outer/inner")
+        self.assertEqual(self.asks("gh pr create --fill", inner, log), 2)
+        self.log(self.called, path=f".claude/projects/{re.sub(r'[^A-Za-z0-9]', '-', str(outer))}/one.jsonl")
+        self.assertEqual(self.asks("gh pr create --fill", inner, log), 0)
+
+    def test_the_tools_of_an_mcp_server(self):
+        repo = self.task()
+        self.run_it("git", "remote", "add", "origin", "https://github.com/me/app.git", cwd=repo)
+        def tool(log, **given):
+            return self.run_it(HOOKS / "review_rule.py", given={"tool_name": "mcp__github__create_pull_request", "cwd": str(repo), "transcript_path": str(log),
+                               "tool_input": {"owner": "me", "repo": "app", "head": "fix/one", **given}}).returncode
+        log = self.log(self.spoken)
+        self.assertEqual([tool(log), tool(log, draft=True), tool(log, repo="other")], [2, 0, 0])
+        self.assertEqual(tool(self.log(self.called)), 0)
+
     def test_what_needs_no_review(self):
         log = self.log(self.spoken)
         self.assertEqual(self.asks("gh pr create --fill", self.task("words", "a.md"), log), 0)
@@ -260,7 +283,11 @@ class Review(Setup):
         self.env["HEAD"] = "somebody/else"
         self.assertEqual(self.asks("gh pr merge 3 --squash", repo, log), 0)
         self.env["HEAD"] = "fix/one"
-        self.assertEqual(self.asks("gh pr merge 3 --squash", repo, log), 2)
+        for command in ("gh pr merge 3 --squash", "gh pr merge 3 --squash -d", "gh pr merge", "gh pr ready 3"):
+            self.assertEqual(self.asks(command, repo, log), 2, command)
+        self.run_it("git", "remote", "add", "origin", "git@github.com:me/app.git", cwd=repo)
+        for command, wanted in (("gh pr merge 3 -R me/website", 0), ("gh pr -R me/website merge 3", 0), ("gh pr -R me/app merge 3", 2), ("gh pr merge 3 --repo=me/app", 2)):
+            self.assertEqual(self.asks(command, repo, log), wanted, command)
         self.assertEqual(self.asks("gh pr create --fill", repo, self.log(self.called)), 0)
         self.assertEqual(self.asks("gh pr merge 3 --squash", repo, self.log(self.spoken)), 0)
 
@@ -821,7 +848,7 @@ class Plugin(Setup):
     def test_every_hook_it_names_can_run(self):
         listed = json.loads((HOOKS / "hooks.json").read_text())["hooks"]
         commands = [h["command"] for groups in listed.values() for g in groups for h in g["hooks"]]
-        self.assertEqual(len(commands), 9)
+        self.assertEqual(len(commands), 10)
         for c in commands:
             path = Path(c.split('"')[1].replace("${CLAUDE_PLUGIN_ROOT}", str(HOOKS.parent)))
             self.assertTrue(os.access(path, os.X_OK), c)

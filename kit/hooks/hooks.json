@@ -4,6 +4,7 @@
     "PreToolUse": [
       { "matcher": "Bash|Monitor", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard_shell.py\"", "timeout": 25 }] },
       { "matcher": "mcp__.*(merge_pull_request|auto_merge|pull_request_review_write)", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/merge_rule.py\"", "timeout": 25 }] },
+      { "matcher": "mcp__.*(create|merge)_pull_request$", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/review_rule.py\"", "timeout": 25 }] },
       { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard_files.py\"", "timeout": 10 }] },
       { "matcher": "Agent", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/agent_limit.py\" --start", "timeout": 10 }] }
     ],

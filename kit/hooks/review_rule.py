@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A pull request that changes code is opened, and merged, only after a `/code-review` of that work. It holds in every
-project and every session, whether anybody named the rule or not. guard_shell.py asks this file about each command.
+project and every session, whether anybody named the rule or not. guard_shell.py asks this file about each
+command, and as a PreToolUse hook it guards the pull request tools of MCP servers.
 
 What counts is a review that ran, not what it found: the fixes after it ask for no second round here. It may have run in this
 session, in one of its agents, or in another session of the same project. One review is enough for the two repositories of
@@ -15,10 +16,12 @@ import json
 import os
 import re
 import subprocess
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 import merge_rule
 
 HOME = Path.home() / ".claude"
@@ -78,16 +81,21 @@ def main_folder(where):
     common = out("git", "rev-parse", "--path-format=absolute", "--git-common-dir", cwd=where)
     return str(Path(common).parent) if common else ""
 
-def missing(where, data, pull=None):
-    """Why this pull request waits, or an empty text. `pull` is the number of one that is merged, None for one that opens."""
+def around(repo):
+    """The project's folder, and each project it lies in: their sessions work on it too."""
+    return [repo, *(str(up) for up in Path(repo).parents if (up / ".git").exists())]
+
+def missing(where, data, pull=None, head=""):
+    """Why this pull request waits, or an empty text. `pull` is the number of one that is merged, None for one that opens
+    from the branch `head`, or from the one the folder is on."""
     repo = main_folder(where)
     if not repo or merge_rule.setting(where).get("review") is False:
         return ""
     before = opened(repo)
     if pull is None:
-        branch = out("git", "branch", "--show-current", cwd=where)
+        branch = head or out("git", "branch", "--show-current", cwd=where)
         base = next((b for b in ("origin/develop", "origin/HEAD", "origin/main", "origin/master") if out("git", "rev-parse", "-q", "--verify", b, cwd=where)), "")
-        files = out("git", "diff", "--name-only", f"{base}...HEAD", cwd=where).splitlines() if base else []
+        files = out("git", "diff", "--name-only", f"{base}...{head or 'HEAD'}", cwd=where).splitlines() if base else []
     else:
         try:
             found = json.loads(out("gh", "pr", "view", *([pull] if pull else []), "--json", "headRefName,files", cwd=where, seconds=8))
@@ -106,23 +114,61 @@ def missing(where, data, pull=None):
     if not log or not os.path.exists(log):
         return ""
     if not reviews(own, since):
-        name = re.sub(r"[^A-Za-z0-9]", "-", repo)
-        if not reviews(glob.glob(os.path.join(glob.escape(str(HOME / "projects" / name)) + "*", "*.jsonl")), since):
+        names = [str(HOME / "projects" / re.sub(r"[^A-Za-z0-9]", "-", up)) for up in around(repo)]
+        if not reviews({f for name in names for f in glob.glob(os.path.join(glob.escape(name) + "*", "*.jsonl"))}, since):
             return ("this work changes code and no /code-review of it ran. The setup asks for one in every project: run the code-review skill once at "
                     "`high`, fix what it finds in one batch, then open or merge the pull request")
     if pull is None:
         remember(repo, branch)
     return ""
 
+def same(where, repo):
+    """Whether `owner/name`, or its address, is the repository of this folder. Nothing named means this one."""
+    if not repo:
+        return True
+    here = re.sub(r"\.git$", "", out("git", "remote", "get-url", "origin", cwd=where)).lower()
+    return re.split(r"[/:]", here)[-2:] == re.sub(r"\.git$", "", repo).lower().split("/")[-2:]
+
 def refused(command, start, seg, folder, data):
     """Why this command waits for the review, or an empty text."""
-    for m in re.finditer(start + rf"(gh\s+pr\s+(create|new|ready|merge)\b{seg}|(?:\S*python3?\s+)?\S*gate\.py\b{seg}?\s(create|open|ready|merge)\b{seg})", command):
-        text, word = m[1], m[2] or m[3]
-        if re.search(r"\s(--draft|-d|--undo|--disable-auto|--help|-h)\b", text):
+    for m in re.finditer(start + rf"(gh\s+pr\s+(?:(?:-R|--repo)[\s=]\S+\s+)?(create|new|ready|merge)\b{seg})", command):
+        text, word = m[1], m[2]
+        if re.search(r"\s(--draft|-d)\b" if word in ("create", "new") else r"\s(--undo|--disable-auto)\b", text) or re.search(r"\s(--help|-h)\b", text):
             continue
-        inside = re.search(r"gate\.py\s+-C\s+(\S+)", text)
-        where = os.path.join(folder(text), os.path.expanduser(inside[1].strip("'\""))) if inside else folder(text)
+        where = folder(text)
+        named = re.search(r"\s(?:-R|--repo)[\s=]['\"]?([^\s'\"]+)", text)
+        if not same(where, named[1] if named else ""):
+            continue
+        pull = None if word in ("create", "new") else merge_rule.pull_of(re.sub(rf"\s{word}\b", " merge", text, count=1))[0]
+        if why := missing(where, data, pull):
+            return why
+    for m in re.finditer(start + rf"((?:\S*python3?\s+)?\S*gate\.py\b{seg}?\s(create|open|ready|merge)\b{seg})", command):
+        text, word = m[1], m[2]
+        inside = re.search(r"\s-C\s+(\"[^\"]+\"|'[^']+'|(?:\\.|\S)+)", text)
+        where = os.path.join(folder(text), os.path.expanduser(re.sub(r"\\(.)", r"\1", inside[1].strip("'\"")))) if inside else folder(text)
         named = re.search(rf"\s{word}\b.*?\s(\d+|https?://\S+)(?=\s|$)", text)
-        if why := missing(where, data, None if word in ("create", "new", "open") else named[1] if named else ""):
+        if why := missing(where, data, None if word in ("create", "open") else named[1] if named else ""):
             return why
     return ""
+
+def main():
+    """The pull request tools of an MCP server."""
+    data = json.load(sys.stdin)
+    tool, given = data.get("tool_name", ""), data.get("tool_input") or {}
+    where = data.get("cwd") or os.getcwd()
+    if not (given.get("owner") and given.get("repo")) or not same(where, f"{given['owner']}/{given['repo']}"):
+        return ""
+    if tool.endswith("create_pull_request"):
+        return "" if given.get("draft") else missing(where, data, head=str(given.get("head") or "").split(":")[-1])
+    if tool.endswith("merge_pull_request"):
+        return missing(where, data, str(given.get("pullNumber") or given.get("pull_number") or ""))
+    return ""
+
+if __name__ == "__main__":
+    try:
+        reason = main()
+    except Exception:  # a review that cannot be looked up never stops the work
+        reason = ""
+    if reason:
+        print(f"Refused: {reason}.", file=sys.stderr)
+        sys.exit(2)
