@@ -27,7 +27,7 @@ There is no architecture here on purpose. `/architecture` (in `kit/skills/archit
 | In a long session, keep a handoff file current: what is done, what is next, what is decided. | It is what a new session, or this one after a compaction, continues from. |
 | Commit only on a feature branch and only this session's files, never another session's. A ticket or a `/graph` run commits each step that compiles; other work is committed when the owner asks. No destructive git. | Uncommitted work is often the only copy, and several sessions may share one tree. |
 | Builds, tests and checks go through one command (`dev`) that prints only the result. | A build prints thousands of lines; every one of them is read again on each later step. |
-| Heavy builds, suites and renders wait in one queue for the whole machine (`heavy`), two at a time. | Four builds at once finish later than two and two, and the machine stops answering. |
+| Heavy builds, suites and renders wait in one queue for the whole machine (`heavy`), two at a time and a third while memory is not short. Every session gets its turn. | Four builds at once finish later than two and two, and the machine stops answering. |
 | Simulators and emulators are reused. A new one is made only when none fits, and removed when its task ends (`device`). Cleaning deletes only kinds the owner approved (`clean`). | Each one costs gigabytes, and a full disk stops every session. |
 | A rule that must never bend is a script that refuses, not a sentence. | A sentence is forgotten after a compaction. |
 | Work inline by default. Subagents only under a contract, with the result checked before building on it. | A helper costs tokens and starts with no context. |

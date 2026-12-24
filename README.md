@@ -132,7 +132,7 @@ They are on the PATH in every Claude Code session. They also have fixed addresse
 | Command | What it does |
 |---|---|
 | `dev` | Builds, tests, checks and runs any project through its own commands: Makefile, package.json, Xcode, Gradle, Flutter, .NET, Cargo, Go and Python. It runs one test or all of them, keeps the long output in a file, skips full tests that already passed on exactly the same files, and never deploys, releases or cleans. Where it guesses wrong, `dev init` writes `.claude/dev.json` for you to correct. |
-| `heavy <command>` | One queue for builds, suites and renders of every session on the machine. Two run at a time, and none starts below 10 GB of free disk. |
+| `heavy <command>` | One queue for builds, suites and renders of every session on the machine. Two run at a time, and a third while memory is not short. The next place goes to the session with the fewest running jobs, so one busy session never blocks the others. None starts below 10 GB of free disk. |
 | `device` | The simulators and emulators that every session reuses, and the ones made for one task. `device done <task>` removes those. |
 | `clean` | Sizes by kind, and deletes only the kinds you approved. Nothing is approved at the start. |
 | `sync-setup` | Keeps files the same in several folders when they must be copied, keeps local parts local, and stops a private name or a key on its way to a public copy. Most people never need it. |
@@ -239,7 +239,7 @@ A plugin cannot bring a CLAUDE.md. Copy `kit/global-CLAUDE.md` into the reposito
 
 **3. Every step reads the whole conversation again.** Independent reads go together in one step. A build prints thousands of lines, so `dev` keeps them in a file and prints the result.
 
-**4. Two builds at once finish sooner than four.** Several sessions on one machine slow each other down, so heavy jobs wait in one queue.
+**4. Two builds at once finish sooner than four.** Several sessions on one machine slow each other down only through their heavy jobs. So the sessions all work at the same time, and the heavy jobs take turns in one queue, each session its own turn.
 
 **5. Each check runs once, at the moment its result can no longer change.** Tests that run before the review's fixes run again after them. A review after every fix finds small things and starts new rounds. One batch, one quick review and one full run cover the same code.
 
@@ -271,7 +271,8 @@ A plugin cannot bring a CLAUDE.md. Copy `kit/global-CLAUDE.md` into the reposito
 | One ticket on two platforms: 647 calls by the lead at about 177,000 cached tokens each, 260 of them a single read | Measured from its transcript on 3 December 2026. On the next seven tickets the share of single reads was 20% to 36%. The lead's model changed on the same day, so the rule is not the only difference. |
 | One task of the size of a release: 912 minutes of tester time, 464 minutes of waiting for answers | Measured the same way. |
 | The time this flow saves | Not measured. There is no pair of tickets that could be compared. |
-| Two heavy jobs at a time | A starting number, not a measured best. |
+| Two heavy jobs at a time, a third while memory is not short | Starting numbers, not a measured best. |
+| Turns by session in the queue | On 24 December 2026 one session had sent 119 of the 135 jobs of the last 24 hours. The builds of another session waited over 5 minutes behind renders that ran 12 seconds. The wait with turns is not measured yet. |
 | `/kit:ship-ticket`, `/kit:ship-design`, `/kit:release-notes` | The versions of one app ran 107, 9 and 7 times in a month. These general versions have not run from start to end yet. |
 | `/kit:architecture` and the setup prompt | Written and checked, not run from start to end yet. |
 | Windows | Not tried. |

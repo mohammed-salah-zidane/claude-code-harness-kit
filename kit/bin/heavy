@@ -6,8 +6,10 @@
   heavy --status                 who runs, who waits, and the free disk
   heavy --measure                how long the last jobs waited and ran
 
-Two jobs run at a time (HEAVY_SLOTS), and none starts below 10 GB of free disk (HEAVY_MIN_GB; exit code 75).
-The job that waited longest goes first. Stopping a job stops everything it started.
+Two jobs run at a time (HEAVY_SLOTS), a third while the memory is not short (HEAVY_MORE), and none starts below 10 GB
+of free disk (HEAVY_MIN_GB; exit code 75). Every Claude session gets its turn: the next place goes to the session with
+the fewest running jobs, then to the job that waited longest, and one session never holds more than HEAVY_SLOTS places.
+Stopping a job stops everything it started.
 Run it in the background when it may have to wait. A job started by another heavy job shares its place.
 """
 import fcntl
@@ -23,6 +25,8 @@ from pathlib import Path
 
 RUN = Path(os.environ.get("HEAVY_DIR") or Path.home() / ".claude" / "run" / "heavy")
 SLOTS = int(os.environ.get("HEAVY_SLOTS", "2"))
+MORE = int(os.environ.get("HEAVY_MORE", "1"))
+WHO = os.environ.get("CLAUDE_CODE_SESSION_ID") or Path.cwd().name
 MIN_GB = float(os.environ.get("HEAVY_MIN_GB", "10"))
 LOG = RUN / "log.jsonl"
 
@@ -32,11 +36,19 @@ def free_gb():
 def held(f):
     """Whether another process holds the lock on this open file."""
     try:
-        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
     except BlockingIOError:
         return True
     fcntl.flock(f, fcntl.LOCK_UN)
     return False
+
+def roomy():
+    """Whether macOS reports that memory is not short. Elsewhere the answer is yes."""
+    try:
+        level = subprocess.run([shutil.which("sysctl") or "/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level"], capture_output=True, text=True).stdout.strip()
+    except FileNotFoundError:
+        return True
+    return level in ("", "1")
 
 def status():
     for path in [*sorted(RUN.glob("slot-*")), *sorted(RUN.glob("wait-*"))]:
@@ -47,7 +59,7 @@ def status():
                 print(f"{word} {int(time.time() - job.get('since', time.time())) // 60:>3} min  {job.get('dir', '')}  {job.get('command', '')[:90]}")
             elif path.name.startswith("wait"):
                 path.unlink(missing_ok=True)
-    print(f"{SLOTS} places, {free_gb():.0f} GB of disk free")
+    print(f"{SLOTS} places and {MORE} more while memory is not short, {free_gb():.0f} GB of disk free")
 
 def measure():
     rows = [json.loads(line) for line in LOG.read_text().splitlines()[-200:]] if LOG.exists() else []
@@ -104,19 +116,30 @@ def watch(argv, limit, env=None):
         child.wait()
         return 124
 
-def first(asked):
-    """Whether no live job has waited longer than this one."""
-    for path in RUN.glob("wait-*"):
-        if path.name == f"wait-{os.getpid()}":
-            continue
+def jobs(kind):
+    """The live jobs of one kind (slot or wait): the file's name and what it holds. ValueError while one is being written."""
+    for path in RUN.glob(f"{kind}-*"):
         try:
             with path.open("r+") as f:
-                since = json.loads(f.read() or "{}").get("since", asked)
-                if (since, path.name) < (asked, f"wait-{os.getpid()}") and held(f):
-                    return False
-        except (OSError, ValueError):  # it just left, or is being written
+                if held(f):
+                    yield path.name, json.loads(f.read())
+        except FileNotFoundError:  # it just left
             continue
-    return True
+
+def turn(asked):
+    """Whether the next free place is this job's."""
+    me = f"wait-{os.getpid()}"
+    try:
+        running = [job.get("who") or job.get("dir") for _, job in jobs("slot")]
+        mine = running.count(WHO)
+        if mine >= SLOTS:
+            return False
+        for name, job in jobs("wait"):
+            if name != me and (running.count(job.get("who") or job.get("dir")), job["since"], name) < (mine, asked, me):
+                return False
+    except (ValueError, KeyError):
+        return False
+    return len(running) < SLOTS or roomy()
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
@@ -136,7 +159,7 @@ def main(argv):
     if free_gb() < MIN_GB:
         print(f"heavy: only {free_gb():.1f} GB of disk is free, {MIN_GB:.0f} are needed. `clean list` shows what can go.", file=sys.stderr)
         return 75
-    asked, job = time.time(), {"pid": os.getpid(), "dir": Path.cwd().name, "command": " ".join(argv)}
+    asked, job = time.time(), {"pid": os.getpid(), "who": WHO, "dir": Path.cwd().name, "command": " ".join(argv)}
     slot, told = None, False
     waiting = RUN / f"wait-{os.getpid()}"
     with waiting.open("w") as w:
@@ -144,17 +167,18 @@ def main(argv):
         write(w, json.dumps({**job, "since": asked}))
         try:
             while slot is None:
-                for n in range(SLOTS if first(asked) else 0):
+                for n in range(SLOTS + MORE if turn(asked) else 0):
                     f = (RUN / f"slot-{n}").open("a+")
                     try:
                         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        write(f, json.dumps({**job, "since": time.time()}))  # before it stops waiting: the others count it
                         slot = f
                         break
                     except BlockingIOError:
                         f.close()
                 else:
                     if not told:
-                        print(f"heavy: {SLOTS} jobs are running, waiting for a place", file=sys.stderr, flush=True)
+                        print("heavy: waiting for a place", file=sys.stderr, flush=True)
                         told = True
                     time.sleep(0.3)
         finally:

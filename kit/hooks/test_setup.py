@@ -205,6 +205,49 @@ class Clean(Setup):
         self.assertEqual([p.name for p in (self.home / "dd").iterdir()], ["busy"])
 
 class Heavy(Setup):
+    def setUp(self):
+        super().setUp()
+        self.memory(1)
+        self.env |= {"PATH": f"{self.home}/bin:{os.environ['PATH']}"}
+
+    def memory(self, level):
+        """What macOS answers about its memory: 1 is enough, 2 and 4 are short."""
+        self.write("bin/sysctl", f"#!/bin/sh\necho {level}\n").chmod(0o755)
+
+    def job(self, who, command, **env):
+        """One job of one Claude session, started after the ones before it had time to queue."""
+        time.sleep(0.4)
+        return subprocess.Popen([str(BIN / "heavy"), "sh", "-c", command], stderr=subprocess.DEVNULL,
+                                env={**self.env, "HEAVY_DIR": str(self.home / "q"), "CLAUDE_CODE_SESSION_ID": who, **env})
+
+    def shown(self):
+        time.sleep(0.4)
+        text = self.run_it(BIN / "heavy", "--status", HEAVY_DIR=str(self.home / "q")).stdout
+        return text.count("runs "), text.count("waits")
+
+    def order(self):
+        return (self.home / "order").read_text().split()
+
+    def test_the_session_with_nothing_running_goes_first(self):
+        q = {"HEAVY_MORE": "0"}
+        jobs = [self.job("a", "sleep 5", **q), self.job("b", "sleep 2.8", **q)]
+        jobs += [self.job(name[0], f"echo {name} >> {self.home}/order; sleep 0.5", **q) for name in ("a1", "a2", "c1")]
+        self.assertEqual([j.wait(30) for j in jobs], [0] * 5)
+        self.assertEqual(self.order(), ["c1", "a1", "a2"])
+
+    def test_a_full_session_leaves_the_third_place_to_another(self):
+        jobs = [self.job("a", f"echo a >> {self.home}/order; sleep 4") for _ in range(4)]
+        self.assertEqual(self.shown(), (2, 2))
+        jobs.append(self.job("b", f"echo b >> {self.home}/order"))
+        self.assertEqual([j.wait(30) for j in jobs], [0] * 5)
+        self.assertEqual(self.order(), ["a", "a", "b", "a", "a"])
+
+    def test_short_memory_keeps_the_third_place_closed(self):
+        self.memory(2)
+        jobs = [self.job(who, "sleep 2.5") for who in "abc"]
+        self.assertEqual(self.shown(), (2, 1))
+        self.assertEqual([j.wait(20) for j in jobs], [0] * 3)
+
     def test_two_at_a_time_and_the_exit_code(self):
         began = time.time()
         jobs = [subprocess.Popen([str(BIN / "heavy"), "sh", "-c", f"sleep 1.5; exit {n}"], env={**self.env, "HEAVY_DIR": str(self.home / "q")},
