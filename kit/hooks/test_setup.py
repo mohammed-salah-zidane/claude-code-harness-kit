@@ -179,6 +179,91 @@ class Guards(Setup):
             with self.subTest(path.name):
                 self.assertEqual(self.run_it(HOOKS / "guard_files.py", given={"tool_input": {"file_path": str(path)}}).returncode, wanted)
 
+class Review(Setup):
+    """A pull request with code waits for its /code-review, in every project."""
+
+    def task(self, name="app", file="a.swift"):
+        repo = self.repo(name)
+        self.run_it("git", "switch", "-q", "-c", "fix/one", cwd=repo)
+        self.write(f"{name}/{file}")
+        self.run_it("git", "add", ".", cwd=repo)
+        self.run_it("git", "commit", "-q", "-m", "two", cwd=repo)
+        return repo
+
+    def log(self, *rows, path="log.jsonl", later=60):
+        at = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() + later))
+        file = self.write(path, "".join(json.dumps({"timestamp": at, **r}) + "\n" for r in rows))
+        os.utime(file, (time.time() + later, time.time() + later))
+        return file
+
+    called = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": "code-review", "args": "high"}}]}}
+    typed = {"type": "user", "message": {"content": "<command-name>/code-review</command-name> <command-args>high</command-args>"}}
+    spoken = {"type": "assistant", "message": {"content": [{"type": "text", "text": 'I skip the "code-review"'}]}}
+
+    def asks(self, command, repo, log):
+        return self.run_it(HOOKS / "guard_shell.py", given={"tool_input": {"command": command}, "cwd": str(repo), "transcript_path": str(log)}).returncode
+
+    def test_code_waits_for_its_review(self):
+        repo = self.task()
+        self.assertEqual(self.asks("gh pr create --fill", repo, self.log(self.spoken)), 2)
+        self.assertEqual(self.asks("cd /tmp && cd " + str(repo) + " && gh pr create --fill", self.home, self.log(self.spoken)), 2)
+        self.assertEqual(self.asks("gh pr create --draft --fill", repo, self.log(self.spoken)), 0)
+        for row in (self.called, self.typed):
+            self.assertEqual(self.asks("gh pr create --fill", repo, self.log(row)), 0)
+
+    def test_the_gate_waits_too_and_one_review_serves_two_repositories(self):
+        ios, android = self.task("ios"), self.task("ios/android", "a.kt")
+        self.write("ios/scripts/gate.py")
+        create = "python3 scripts/gate.py {}create --title x --body-file y"
+        self.assertEqual(self.asks(create.format("-C android "), ios, self.log(self.spoken)), 2)
+        self.assertEqual(self.asks("scripts/gate.py check", ios, self.log(self.spoken)), 0)
+        log = self.log(self.called)
+        self.assertEqual([self.asks(create.format(w), ios, log) for w in ("", "-C android ")], [0, 0])
+
+    def test_the_review_of_the_last_work_is_not_the_review_of_this_one(self):
+        repo = self.task()
+        self.assertEqual(self.asks("gh pr create --fill", repo, self.log(self.called)), 0)
+        opened = self.home / ".claude/state/kit-reviews/opened.jsonl"
+        row = json.loads(opened.read_text())
+        opened.write_text(json.dumps(row | {"at": time.time() - 100}) + "\n")
+        self.run_it("git", "switch", "-q", "-c", "fix/two", cwd=repo)
+        self.assertEqual(self.asks("gh pr create --fill", repo, self.log(self.called, later=-200)), 2)
+        self.assertEqual(self.asks("gh pr create --fill", repo, self.log(self.called, later=-50)), 0)
+
+    def test_another_session_of_the_project_or_an_agent_may_have_reviewed(self):
+        repo, log = self.task(), self.log(self.spoken)
+        folder = re.sub(r"[^A-Za-z0-9]", "-", str(repo))
+        self.log(self.called, path=f".claude/projects/{folder}--worktree/other.jsonl")
+        self.assertEqual(self.asks("gh pr create --fill", repo, log), 0)
+        other = self.task("app-two")
+        self.assertEqual(self.asks("gh pr create --fill", other, log), 2)
+        self.log(self.called, path="log/subagents/agent-1.jsonl")
+        self.assertEqual(self.asks("gh pr create --fill", other, log), 0)
+
+    def test_what_needs_no_review(self):
+        log = self.log(self.spoken)
+        self.assertEqual(self.asks("gh pr create --fill", self.task("words", "a.md"), log), 0)
+        off = self.task("off")
+        self.write("off/.claude/kit.json", '{"review": false}')
+        self.assertEqual(self.asks("gh pr create --fill", off, log), 0)
+        release = self.task("release")
+        self.run_it("git", "branch", "-m", "release/1.2", cwd=release)
+        self.assertEqual(self.asks("gh pr create --fill", release, log), 0)
+        self.assertEqual(self.asks("gh pr create --fill", self.home, log), 0)
+        self.assertEqual(self.asks("gh pr create --fill", self.task("nolog"), self.home / "none.jsonl"), 0)
+
+    def test_a_merge(self):
+        repo, log = self.task(), self.log(self.spoken)
+        gh = self.write("fake/gh", '#!/bin/sh\necho \'{"headRefName":"\'$HEAD\'","files":[{"path":"a.swift"}]}\'\n')
+        gh.chmod(0o755)
+        self.env["PATH"] = f"{gh.parent}:{self.env['PATH']}"
+        self.env["HEAD"] = "somebody/else"
+        self.assertEqual(self.asks("gh pr merge 3 --squash", repo, log), 0)
+        self.env["HEAD"] = "fix/one"
+        self.assertEqual(self.asks("gh pr merge 3 --squash", repo, log), 2)
+        self.assertEqual(self.asks("gh pr create --fill", repo, self.log(self.called)), 0)
+        self.assertEqual(self.asks("gh pr merge 3 --squash", repo, self.log(self.spoken)), 0)
+
 class Builder(Setup):
     def setUp(self):
         super().setUp()
@@ -717,6 +802,7 @@ class Start(Setup):
         out = self.run_it(HOOKS / "session_start.py", given={"cwd": str(repo)}).stdout
         self.assertIn("app: on main, 1 files not committed", out)
         self.assertIn("HANDOFF.md", out)
+        self.assertIn("one /code-review high", out)
 
     def test_it_never_fails(self):
         for given in ({}, {"cwd": "/nowhere"}, {"cwd": str(self.home)}):

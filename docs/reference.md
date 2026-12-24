@@ -2,7 +2,7 @@
 
 [Back to the front page](../README.md)
 
-Four agents, six workflow skills, seven guards and hooks that run by themselves, six small commands, one page of working rules and a set of tuned settings. They come from one developer's daily work on mobile apps, a website and two back ends, with everything specific to those products taken out.
+Four agents, six workflow skills, eight guards and hooks that run by themselves, six small commands, one page of working rules and a set of tuned settings. They come from one developer's daily work on mobile apps, a website and two back ends, with everything specific to those products taken out.
 
 Skills and agents carry the plugin's name. `/kit:graph` and plain `/graph` start the same skill, unless your project or your own `~/.claude/skills` has one called `graph`; then the plain name is yours.
 
@@ -47,9 +47,10 @@ They are on the PATH in every Claude Code session. They also have fixed addresse
 |---|---|---|
 | `guard_shell.py` | Before a shell command | Refuses a force push, a push to `main` where work goes through `develop`, thrown-away work, a skipped git hook, a pull request that goes round the project's own gate, a heavy job outside the queue, and a new device when one exists. It reads the command as the shell does, so a quoted word in a commit message is not a command. |
 | `merge_rule.py` | Before a merge | In a project that [waits for a teammate's review](projects-and-teams.md#who-merges), refuses a merge without the approval, an automatic merge and an approval given by Claude. In every other project it does nothing. |
+| `review_rule.py` | Before a pull request opens or merges | Refuses one with code in it when no `/code-review` of that work ran, in any project. Drafts, releases and texts need none, and `{"review": false}` in `.claude/kit.json` switches it off for a project. |
 | `agent_limit.py` | Before an agent starts, and when it ends | Counts the agents of the session and refuses one above the limit you set. Without a limit it only counts. |
 | `guard_files.py` | Before an edit | Refuses edits to generated files and names what to edit instead. |
-| `session_start.py` | When a session starts | Says where the work stands: the branch, the files not committed, the page that names the next step, a limit on agents when one is set, the parts `dev` can build, jobs in the queue and a disk that is nearly full. |
+| `session_start.py` | When a session starts | Says that the setup holds here and names the order of a task, then where the work stands: the branch, the files not committed, the page that names the next step, a limit on agents when one is set, the parts `dev` can build, jobs in the queue and a disk that is nearly full. |
 | `builder_stop.py` | When a builder finishes | Tidies its scratch folder and hands it the next brief from its queue. |
 | `setup_stop.py` | When a turn ends | Does nothing unless you use `sync-setup`; then a turn that changed a shared file does not end while the copies differ. |
 

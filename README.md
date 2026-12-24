@@ -63,6 +63,7 @@ A sentence in a prompt is forgotten. A script that refuses is not. The guards st
 - a skipped git hook
 - an edit to a generated file, with the name of the file to edit instead
 - a heavy build outside the queue
+- a pull request with code that nobody ran `/code-review` on
 - in a team: a merge before a teammate approved the pull request
 
 Working alone, a finished pull request merges by itself. In a team it waits for its review. [One line in the project](docs/projects-and-teams.md#who-merges) decides.

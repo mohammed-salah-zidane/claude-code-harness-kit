@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """SessionStart: where the work stands, in a few lines: the branch, what is not committed, the page that names the next
-step, who merges when that is a teammate, a limit on agents when one is set, the parts `dev` can build and test, a disk that is nearly full, jobs in the shared queue, and copies of the setup
+step, the order of a task, who merges when that is a teammate, a limit on agents when one is set, the parts `dev` can build and test, a disk that is nearly full, jobs in the shared queue, and copies of the setup
 that differ. First it keeps the kit's fixed addresses, `~/.claude/kit` and `~/.claude/bin/<command>`, for scripts, for a
 terminal and for rules that name a file. Never blocks.
 
@@ -25,6 +25,10 @@ KIT = Path(__file__).resolve().parent.parent
 HOME = Path.home() / ".claude"
 BIN = HOME / "bin"
 PAGES = ["HANDOFF.md", "NEXT.md", ".claude/graph/*/NEXT.md", ".claude/worktrees/*.evidence/graph/handoff/START.md"]
+
+ORDER = ("The shared setup holds here, whether the person names it or not: ~/.claude/CLAUDE.md and this project's own rules. The order of a task: design first "
+         "when people see it; all of it built with its tests; one /code-review high; its fixes in one batch; the latest base branch; the full tests "
+         "once; one hand test; the pull request. No step is skipped and none is done twice.")
 
 def out(*args, cwd=None, seconds=4):
     try:
@@ -58,6 +62,7 @@ def main():
     lines = []
     root = out("git", "rev-parse", "--show-toplevel", cwd=data.get("cwd") or ".")
     if root:
+        lines.append(ORDER)
         changed = len(out("git", "status", "--porcelain", cwd=root).splitlines())
         behind = out("git", "rev-list", "--left-right", "--count", "@{u}...HEAD", cwd=root).split()
         apart = f", {behind[1]} ahead and {behind[0]} behind its remote" if len(behind) == 2 and behind != ["0", "0"] else ""

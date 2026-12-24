@@ -4,6 +4,7 @@
 - No push to main in a repository that has a develop branch: a release does that through its own command.
 - A repository with scripts/gate.py opens and merges its pull requests through it.
 - A project that waits for a teammate's review (merge_rule.py) merges nothing before it, and pushes nothing past it.
+- A pull request with code opens and merges only after a /code-review of it (review_rule.py).
 - Heavy jobs wait their turn in ~/.claude/bin/heavy.
 - Simulators and emulators are created and removed through ~/.claude/bin/device.
 - A script that starts the Chrome app is refused.
@@ -19,6 +20,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from guard_common import RULES, SEG, broken, relaxed
 import merge_rule
+import review_rule
 
 data = json.load(sys.stdin)
 raw = (data.get("tool_input") or {}).get("command") or ""
@@ -66,6 +68,13 @@ if re.search(START + PREFIX + r"gh\s+pr\s+(create|new|merge|ready)\b", cmd) and 
     for up in [where, *where.parents]:
         if (up / "scripts" / "gate.py").is_file():
             refuse(f"pull requests go through {up}/scripts/gate.py here (create, merge): it runs the tests once and remembers the commit")
+
+try:
+    waiting = review_rule.refused(cmd, START + PREFIX, SEG, folder, data)
+except Exception:  # a review that cannot be looked up never stops the work
+    waiting = ""
+if waiting:
+    refuse(waiting)
 
 if (BIN / "heavy").exists():
     # Text that a command writes to a file or reads as Python may name a build; that starts none. Text for a shell does.
