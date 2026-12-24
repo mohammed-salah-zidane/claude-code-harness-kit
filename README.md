@@ -39,7 +39,7 @@ Builds and tests of every session share one queue. Session 1 holds both places h
 
 | You type | What happens |
 |---|---|
-| `/kit:ship-ticket ABC-123` | Checks that the problem is real, builds every part, and takes it through one review, one full test run and one hand test to the pull request. Works with Jira, Linear, GitHub Issues, GitLab or a `TICKETS.md` file. |
+| `/kit:ship-ticket` with a ticket | Checks that the problem is real, builds every part, and takes it through one review, one full test run and one hand test to the pull request. Works with Jira, Linear, GitHub Issues, GitLab or a `TICKETS.md` file. |
 | `/kit:ship-design` with a design | Reads every value from Figma, Pencil or an HTML prototype, never off a screenshot, then builds it and compares the result on a device. |
 | `/kit:graph` with a large task | Gives each part to a builder with a written contract. Somebody else checks each part. |
 | `/kit:release-notes` | Keeps what a person would notice, and writes every language the project has. |
