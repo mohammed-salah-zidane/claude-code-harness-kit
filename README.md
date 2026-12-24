@@ -30,7 +30,7 @@ The working rules and the tuned settings are a second step: see [the full setup]
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/images/flow-phone-dark.svg">
   <source media="(max-width: 600px)" srcset="docs/images/flow-phone-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/flow-dark.svg">
-  <img width="100%" src="docs/images/flow-light.svg" alt="The whole flow. Before the code: a ticket, a bug or an idea is checked. If it is not real, the work stops with the reason on the ticket. If a person can see the change, its design comes next; when there is none, it is made first and you approve it. Then the plan. The code: one change is built whole, with its tests. Several parts run as /graph: one second look at the plan, builders with contracts, and the lead checks every part. The checks, each once: one review of the whole change, all fixes in one batch with one quick review, the latest base branch and then the full tests, one hand test per platform, and a pull request that opens ready with its evidence. Then the merge.">
+  <img width="100%" src="docs/images/flow-light.svg" alt="The whole flow. Before the code: a ticket, a bug or an idea is checked. If it is not real, the work stops with the reason on the ticket. If a person can see the change, its design comes next; when there is none, it is made first and you approve it. Then the plan. The code: one change is built whole, with its tests. Several parts run as /graph: one second look at the plan, builders with contracts, and the lead checks every part. The checks, each once: one review of the whole change, all fixes in one batch with one quick review, the latest base branch and then the full tests, one hand test per platform, and a pull request that opens ready with its evidence. Then the merge: by itself for one person, after a teammate approved it in a team.">
 </picture>
 
 [Every step in words](docs/flow.md), and what happens inside a `/graph` run.
@@ -63,6 +63,9 @@ A sentence in a prompt is forgotten. A script that refuses is not. The guards st
 - a skipped git hook
 - an edit to a generated file, with the name of the file to edit instead
 - a heavy build outside the queue
+- in a team: a merge before a teammate approved the pull request
+
+Working alone, a finished pull request merges by itself. In a team it waits for its review. [One line in the project](docs/projects-and-teams.md#who-merges) decides.
 
 ## What is not proven yet
 
@@ -72,7 +75,7 @@ A sentence in a prompt is forgotten. A script that refuses is not. The guards st
 
 - [Installing](docs/install.md): the full setup, updates, and what the installer never does
 - [The whole flow](docs/flow.md): every step from the design to the merge, and a `/graph` run from the inside
-- [What is in the plugin](docs/reference.md): six skills, four agents, five commands, five hooks, and the words used here
+- [What is in the plugin](docs/reference.md): six skills, four agents, five commands, six hooks, and the words used here
 - [Your project and your team](docs/projects-and-teams.md): the files that stay in the project, and one fixed version for a team
 - [Why it works this way](docs/why.md): twelve reasons, the measurements and the sources
 - [Everything the original setup runs](docs/original-setup.md): plugins, MCP servers and skills beside the kit, with use counts

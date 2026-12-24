@@ -11,13 +11,41 @@ The plugin is the same in every project. What belongs to one project stays in th
 | `CLAUDE.md` | Its commands, hard rules, decisions and traps. Where it differs from the general rules, it wins. `templates/project-CLAUDE.md` is a model. | You |
 | `.claude/rules/*.md` | Rules that load only when matching files are touched: architecture, design system, languages, platform parity. `templates/rules/` has outlines. | You, or `/architecture` |
 | `.claude/dev.json` | What `dev` should run, when its own reading is not right | `dev init`, then you |
-| `.claude/ship-ticket/profile.md` | Tracker, branches, platforms, commands, devices, languages, and who merges | `/ship-ticket`, with you, on its first run |
+| `.claude/kit.json` | [Who merges a pull request](#who-merges) | `/ship-ticket`, with you, on its first run |
+| `.claude/ship-ticket/profile.md` | Tracker, branches, platforms, commands, devices, languages | `/ship-ticket`, with you, on its first run |
 | `.claude/ship-design/profile.md` | Where the design is and how it is read, tokens, platforms, languages | `/ship-design`, the same way |
 | `.claude/release-notes/profile.md` | Where the notes live, languages, the voice | `/release-notes`, the same way |
 | `.claude/design-sources.md` | Where the designs are, and which script reads each one, when CLAUDE.md should not hold it | You |
 | `.claude/settings.json` | Commands that no session may run there. `templates/settings/project-settings.json` is a start. | You |
 
 `RULES.md` holds the working rules that one product runs on, each with its reason. Take the ones you agree with.
+
+## Who merges
+
+One line in `.claude/kit.json` decides. Commit the file, so it holds for everyone who works in the repository:
+
+```json
+{ "merge": "review", "approvals": 1, "reviewers": ["mona", "sam"] }
+```
+
+| `merge` | What happens to a finished pull request |
+|---|---|
+| `auto` | It merges by itself when the review, the tests and the hand test passed. For one person; also what happens without the file. |
+| `owner` | It waits for your word. |
+| `review` | It waits for a teammate. Claude asks for the review, moves the ticket to "In review" and stops. |
+
+With `review`, `approvals` says how many teammates (one, when it is left out) and `reviewers` says whom to ask. Without names, GitHub asks the code owners.
+
+This is not only advice to the model. With `review`, a guard refuses these commands in every session:
+
+- a merge before the approvals are there, while somebody asks for changes, or while a comment is open;
+- a merge after code was pushed on top of the approval, because nobody has read that code yet;
+- an automatic merge, and a merge with administrator rights;
+- an approval given by Claude, and a push straight to the main branch.
+
+Only people with write access count. The author and bots do not. The rule on the main branch counts too, so a branch cannot switch it off for itself. When GitHub cannot be asked, or the project is on GitLab, a teammate merges on the website.
+
+A guard holds Claude, not people. To hold everyone, also switch on "Require a pull request before merging" for the branch on GitHub.
 
 ## A team
 

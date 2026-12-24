@@ -196,7 +196,7 @@ Verified: <tests and counts; hand test: devices, scenarios, result>
 Not verified: <list, or "nothing">
 Found on the way: <fixed here: list | tickets opened: keys | nothing>
 Run: model <model id>, size <s | m | l>, mode <auto | plan>, verify passes <1 to 3>
-Waiting for: owner review and merge. Nothing was merged.
+Waiting for: <the owner's word | the review of <names>>. Nothing was merged.
 ```
 
 ## 8. "Stopped" comment

@@ -3,6 +3,7 @@
 
 - No push to main in a repository that has a develop branch: a release does that through its own command.
 - A repository with scripts/gate.py opens and merges its pull requests through it.
+- A project that waits for a teammate's review (merge_rule.py) merges nothing before it, and pushes nothing past it.
 - Heavy jobs wait their turn in ~/.claude/bin/heavy.
 - Simulators and emulators are created and removed through ~/.claude/bin/device.
 - A script that starts the Chrome app is refused.
@@ -17,6 +18,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from guard_common import RULES, SEG, broken, relaxed
+import merge_rule
 
 data = json.load(sys.stdin)
 raw = (data.get("tool_input") or {}).get("command") or ""
@@ -53,6 +55,11 @@ for m in re.finditer(START + PREFIX + rf"(git\b{SEG}\bpush\b{SEG})", cmd):
         targets = {git(where, "branch", "--show-current")}
     if targets & {"main", "master"} and git(where, "rev-parse", "-q", "--verify", "refs/remotes/origin/develop"):
         refuse("main moves only with a release here, through the project's own release command")
+    if targets & {*merge_rule.BASES, git(where, "rev-parse", "--abbrev-ref", "origin/HEAD").removeprefix("origin/")} and merge_rule.waits(where):
+        refuse("changes reach this branch through a pull request that a teammate approved; push your own branch and open one")
+
+if reason := merge_rule.refused(cmd, START + PREFIX, SEG, folder):
+    refuse(reason)
 
 if re.search(START + PREFIX + r"gh\s+pr\s+(create|new|merge|ready)\b", cmd) and not re.search(r"\bpr\s+(create|new)\s+(--draft|-d)\b", cmd):
     where = folder(re.search(r"gh\s+pr\s+(create|new|merge|ready)\b", cmd)[0])

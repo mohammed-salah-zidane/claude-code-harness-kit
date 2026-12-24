@@ -2,7 +2,8 @@
   "description": "The guards, the session's first lines, the builder's queue, and the check that copies of the setup are the same",
   "hooks": {
     "PreToolUse": [
-      { "matcher": "Bash|Monitor", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard_shell.py\"", "timeout": 10 }] },
+      { "matcher": "Bash|Monitor", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard_shell.py\"", "timeout": 25 }] },
+      { "matcher": "mcp__.*(merge_pull_request|auto_merge|pull_request_review_write)", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/merge_rule.py\"", "timeout": 25 }] },
       { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard_files.py\"", "timeout": 10 }] }
     ],
     "SessionStart": [

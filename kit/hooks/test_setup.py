@@ -102,6 +102,74 @@ class Guards(Setup):
                    ["gh pr create --draft --fill", "gh pr view 3", "gh pr list", "scripts/gate.py merge 3"], cwd=repo)
         self.check([], ["gh pr create --fill", "gh pr merge 3"])
 
+    def team(self, name="team", rule='{"merge": "review"}', **pull):
+        """A project that waits for reviews, and a GitHub that answers with this pull request."""
+        repo = self.repo(name)
+        self.write(f"{name}/.claude/kit.json", rule)
+        node = lambda login, state, at="new", kind="User": {"state": state, "commit": {"oid": at}, "author": {"login": login, "__typename": kind}}
+        answer = {"headRefOid": "new", "author": {"login": "author"}, "latestOpinionatedReviews": {"nodes": [node(*r) for r in pull.get("reviews", [])]},
+                  "reviewThreads": {"nodes": [{"isResolved": False}] * pull.get("open", 0)}}
+        self.write("answer.json", json.dumps({"data": {"repository": {"pullRequest": answer}}}))
+        gh = self.write("fake/gh", f'#!/bin/sh\ncase "$1" in pr) echo \'{{"url":"https://github.com/a/b/pull/3"}}\';; *) cat "{self.home}/answer.json";; esac\n')
+        gh.chmod(0o755)
+        self.env["PATH"] = f"{gh.parent}:{self.env['PATH']}"
+        return repo
+
+    def test_a_team_s_merge_waits_for_a_teammate(self):
+        merge = ["gh pr merge 3 --squash", "gh pr merge", "gh pr merge -t 'All of it' 3 -d"]
+        cases = {"nobody": [], "the author": [("author", "APPROVED")], "a bot": [("helper", "APPROVED", "new", "Bot")],
+                 "older code": [("mona", "APPROVED", "old")], "a no": [("mona", "APPROVED"), ("sam", "CHANGES_REQUESTED")]}
+        for name, reviews in cases.items():
+            with self.subTest(name):
+                self.check(merge, ["gh pr view 3", "gh pr create --fill", "git push -u origin fix/one"], cwd=self.team(name.replace(" ", ""), reviews=reviews))
+        approved = [("mona", "APPROVED")]
+        self.check(merge[:1], [], cwd=self.team("open", reviews=approved, open=2))
+        self.check(["gh pr merge 3 --auto", "gh pr merge 3 --admin", "gh pr review 4 --approve", "gh pr review 4 -a", "git push origin main", "git push",
+                    "gh api -X PUT repos/a/b/pulls/3/merge", "glab mr merge 3"],
+                   [*merge, "gh pr review 4 --comment -b 'Reads well'", "gh api repos/a/b/pulls/3"], cwd=self.team("ready", reviews=approved))
+        self.check(["gh pr -R a/b merge 3", "gh pr --repo=a/b merge 3"], [], cwd=self.team("named"))
+        self.check(merge[:1], [], cwd=self.team("none", '{"merge": "review", "approvals": 0}'))
+        self.check(merge[:1], [], cwd=self.team("two", '{"merge": "review", "approvals": 2}', reviews=approved))
+        self.check([], merge[:1], cwd=self.team("both", '{"merge": "review", "approvals": 2}', reviews=[*approved, ("sam", "APPROVED")]))
+
+    def test_one_person_s_merge_is_as_before(self):
+        commands = ["gh pr merge 3", "gh pr merge 3 --auto", "git push origin main", "gh pr review 4 --approve"]
+        for name, rule in (("solo", '{"merge": "auto"}'), ("word", '{"merge": "owner"}'), ("empty", "{}")):
+            self.check([], commands, cwd=self.team(name, rule))
+        self.check([], commands, cwd=self.repo("none"))
+
+    def test_the_team_s_rule_cannot_be_switched_off_in_a_branch(self):
+        repo = self.team("app")
+        self.run_it("git", "add", "-A", cwd=repo)
+        self.run_it("git", "commit", "-q", "-m", "rule", cwd=repo)
+        self.run_it("git", "update-ref", "refs/remotes/origin/main", "HEAD", cwd=repo)
+        self.write("app/.claude/kit.json", '{"merge": "auto"}')
+        self.check(["gh pr merge 3"], [], cwd=repo)
+        (repo / ".claude/kit.json").unlink()
+        self.check(["gh pr merge 3"], [], cwd=repo)
+        self.check(["gh pr merge 3"], [], cwd=self.team("typo", '{"merge": "reviews"}', reviews=[("mona", "APPROVED")]))
+
+    def test_the_gate_and_the_merge_tools_wait_too(self):
+        repo = self.team("gated")
+        self.write("gated/scripts/gate.py")
+        self.check(["scripts/gate.py merge 3", "python3 scripts/gate.py -C . merge 3"], ["scripts/gate.py check"], cwd=repo)
+        solo = self.repo("solo")
+        for tool, given, wanted in (("mcp__github__merge_pull_request", {"owner": "a", "repo": "b", "pullNumber": 3}, 2),
+                                    ("mcp__ccd_pr__set_auto_merge", {"enabled": True}, 2), ("mcp__ccd_pr__set_auto_merge", {"enabled": False}, 0),
+                                    ("mcp__github__pull_request_review_write", {"event": "APPROVE"}, 2),
+                                    ("mcp__github__pull_request_review_write", {"event": "COMMENT"}, 0)):
+            for where, code in ((repo, wanted), (solo, 0)):
+                with self.subTest(f"{tool} {given} {code}"):
+                    r = self.run_it(HOOKS / "merge_rule.py", given={"tool_name": tool, "tool_input": given, "cwd": str(where)})
+                    self.assertEqual(r.returncode, code, r.stderr)
+
+    def test_without_an_answer_from_github_a_teammate_merges(self):
+        repo = self.team("offline", reviews=[("mona", "APPROVED")])
+        self.write("fake/gh", "#!/bin/sh\nexit 1\n")
+        r = self.shell("gh pr merge 3", repo)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("could not be read", r.stderr)
+
     def test_generated_files(self):
         self.write("app/project.yml")
         made = self.write("app/Made.swift", "// Code generated by a tool. DO NOT EDIT.\n")
@@ -559,14 +627,14 @@ class Plugin(Setup):
 
     def copy(self, where):
         """The parts of the kit that the addresses need, in a folder as Claude Code keeps a downloaded version."""
-        for part in ("hooks/session_start.py", "bin/heavy", ".claude-plugin/plugin.json"):
+        for part in ("hooks/session_start.py", "hooks/merge_rule.py", "bin/heavy", ".claude-plugin/plugin.json"):
             self.write(f"{where}/{part}", (HOOKS.parent / part).read_text()).chmod(0o755)
         return self.home / where
 
     def test_every_hook_it_names_can_run(self):
         listed = json.loads((HOOKS / "hooks.json").read_text())["hooks"]
         commands = [h["command"] for groups in listed.values() for g in groups for h in g["hooks"]]
-        self.assertEqual(len(commands), 5)
+        self.assertEqual(len(commands), 6)
         for c in commands:
             path = Path(c.strip('"').replace("${CLAUDE_PLUGIN_ROOT}", str(HOOKS.parent)))
             self.assertTrue(os.access(path, os.X_OK), c)

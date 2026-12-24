@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """SessionStart: where the work stands, in a few lines: the branch, what is not committed, the page that names the next
-step, the parts `dev` can build and test, a disk that is nearly full, jobs in the shared queue, and copies of the setup
+step, who merges when that is a teammate, the parts `dev` can build and test, a disk that is nearly full, jobs in the shared queue, and copies of the setup
 that differ. First it keeps the kit's fixed addresses, `~/.claude/kit` and `~/.claude/bin/<command>`, for scripts, for a
 terminal and for rules that name a file. Never blocks.
 
@@ -15,6 +15,10 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import merge_rule
 
 KIT = Path(__file__).resolve().parent.parent
 HOME = Path.home() / ".claude"
@@ -59,6 +63,8 @@ def main():
         pages = [p for g in PAGES for p in glob.glob(os.path.join(root, g)) if time.time() - os.path.getmtime(p) < 14 * 86400]
         for p in sorted(pages, key=os.path.getmtime, reverse=True)[:2]:
             lines.append(f"Where the work stands: {os.path.relpath(p, root)} ({time.strftime('%d %b %H:%M', time.localtime(os.path.getmtime(p)))})")
+        if merge_rule.waits(root):
+            lines.append("Pull requests here wait for a teammate's approval (.claude/kit.json): open one, ask for the review, and do not merge before it")
     if root and (BIN / "dev").exists():
         parts = re.findall(r"(?m)^(\S+)  \(.*\)$", out(str(BIN / "dev"), cwd=data.get("cwd") or "."))
         if parts:

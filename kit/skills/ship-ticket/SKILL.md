@@ -1,6 +1,6 @@
 ---
 name: ship-ticket
-description: "Ship one ticket end to end, from any tracker (Jira, Linear, GitHub Issues, GitLab, a ticket file or another): check its claim, build the whole fix on every platform it touches, then one /code-review with its fixes in one batch, the full tests once on the latest base branch, one hand test, and a pull request to the project's base branch. Use for /ship-ticket, a named ticket, or the next one. Merges only when the project's profile or the owner says so. Not for releases or designs (use ship-design)."
+description: "Ship one ticket end to end, from any tracker (Jira, Linear, GitHub Issues, GitLab, a ticket file or another): check its claim, build the whole fix on every platform it touches, then one /code-review with its fixes in one batch, the full tests once on the latest base branch, one hand test, and a pull request to the project's base branch. Use for /ship-ticket, a named ticket, or the next one. Merges as the project's setting says: by itself for one person, after a teammate's approval in a team. Not for releases or designs (use ship-design)."
 argument-hint: "<TICKET-KEY> | next [--plan] [--go] [--resume]"
 ---
 
@@ -29,7 +29,7 @@ On the first run in a project, create the folder: propose every profile value fr
 - `<EVIDENCE-FOLDER>`: the untracked folder per ticket for log, output and screenshots; `.claude/ship-ticket/runs/<TICKET-KEY>/` unless the project names another.
 - `<LANGUAGES>`: the languages the product ships in.
 - `<USAGE-DATA>`: where usage is counted (analytics, crashes, support).
-- `<MERGE>`: who merges: "owner" (the default), or the command of the project's own merge gate when the owner wants finished tickets merged without asking.
+- `<MERGE>`: who merges. It is kept in `.claude/kit.json` and committed, so it holds for everyone in the repository and the kit's guards hold it too: `{"merge": "auto"}`, by itself when every check passed; `{"merge": "owner"}`, on the owner's word; `{"merge": "review"}`, after a teammate approved the pull request (`"approvals": 2` asks for two, `"reviewers": ["name"]` says whom to ask). A project with its own merge gate names that command here, and it is used for the merge in all three. On the first run propose "auto" when one person commits to the repository, and "review" when several people did in the last 90 days (`git shortlog -sne --since=90.days`, bots left out) or the base branch asks for reviews on GitHub. A project whose profile has only the older line in this place keeps what it says.
 - `<REVIEW-BOT>`: "none" (the default), or the automated pull-request reviewer and that one round of it is wanted.
 - `<SIZE-MODELS>`: the model at home on sizes s, m and l.
 
@@ -161,7 +161,13 @@ Why: unit tests prove the unit; only the real flow shows what a person gets.
 
 ## 9. Pull request, merge and tracker
 
-Do: when "Ready to open" holds, open it without asking again: a clean tree, only this ticket's commits, the body from the template (what and why, the hand test, the open gaps, the local runs), linked to its sibling pull requests. Never start, re-enable or wait for a CI workflow: the body says the local runs are the evidence. When `<REVIEW-BOT>` is set, one round of it: fix what is real with its tests, answer and resolve each thread, and go on; a bot with no quota is skipped without asking. Then merge as `<MERGE>` says. With a gate command: run it, move the ticket to Done and comment "Merged". With "owner": post "Pull request opened", move the ticket to In Review and stop there. Comment on any existing ticket this pull request also resolves, and tell the user what changed and what was and was not verified. Record the run's timing (rule 12).
+Do: when "Ready to open" holds, open it without asking again: a clean tree, only this ticket's commits, the body from the template (what and why, the hand test, the open gaps, the local runs), linked to its sibling pull requests. Never start, re-enable or wait for a CI workflow: the body says the local runs are the evidence. When `<REVIEW-BOT>` is set, one round of it: fix what is real with its tests, answer and resolve each thread, and go on; a bot with no quota is skipped without asking. Then `<MERGE>` decides:
+
+- **auto:** merge (with the gate command, when the project has one), move the ticket to Done and comment "Merged".
+- **owner:** post "Pull request opened", move the ticket to In Review and stop there.
+- **review:** ask the people in `reviewers` (`gh pr edit <number> --add-reviewer <names>`; with none named, GitHub asks the code owners by itself), post "Pull request opened", move the ticket to In Review and stop there. Never approve, never switch on an automatic merge, never push to `<BASE-BRANCH>`. When the owner comes back to the ticket (`--resume`), read the reviews. Each comment gets its fix with its tests, or an answer that says why not, in one batch; push it, answer each thread, let the person who opened a thread close it, and ask for the review again. When the approvals are there on the latest code and nobody asks for changes, merge as in "auto". Code pushed after an approval needs a new one, so bring in the latest base branch before asking.
+
+ Comment on any existing ticket this pull request also resolves, and tell the user what changed and what was and was not verified. Record the run's timing (rule 12).
 Proof: the links, the comment and the new state.
 Why: the owner reads the pull request and the ticket first, so both tell the truth about every check.
 
@@ -175,6 +181,6 @@ In a `next` batch, a ticket that waits for the owner does not hold the batch. Wh
 
 Ready to open: phases 1 to 8 passed in order on the pushed code, with evidence; each acceptance criterion has a test and a scenario, or the owner's written decision; the platforms agree, or the body says why one needs nothing; the diff holds this ticket's change and the fixes found on the way, nothing else; new strings exist in all `<LANGUAGES>`; the body claims nothing unseen.
 
-Done: every review thread is answered and resolved; the merged code is the code that passed the full tests (fetched again right before the merge; if `<BASE-BRANCH>` moved, merged in and run again); the merge is pinned to the tested commit; and the merge closed the ticket. When `<MERGE>` is "owner", the owner's word to merge is the word to close.
+Done: every review thread is answered and resolved; the merged code is the code that passed the full tests (fetched again right before the merge; if `<BASE-BRANCH>` moved, merged in and run again); the merge is pinned to the tested commit; and the merge closed the ticket. When `<MERGE>` is "owner", the owner's word to merge is the word to close; when it is "review", the teammate's approval is.
 
-Clean-up, right after the merge and not before (the review and the fixes use these), once any script worth keeping has moved from the evidence folder into `scripts/`: remove the ticket's worktrees and their build folders, the merged branch (local and remote), the devices the log says it created (never a shared one), and its evidence folder with its screenshots, recordings and builds. Keep the log. A run ends Done, or In Review when the merge is the owner's, never in between.
+Clean-up, right after the merge and not before (the review and the fixes use these), once any script worth keeping has moved from the evidence folder into `scripts/`: remove the ticket's worktrees and their build folders, the merged branch (local and remote), the devices the log says it created (never a shared one), and its evidence folder with its screenshots, recordings and builds. Keep the log. A run ends Done, or In Review when the merge waits for the owner or a teammate, never in between.
