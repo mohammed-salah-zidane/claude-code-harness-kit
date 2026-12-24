@@ -2,7 +2,7 @@
 
 **One plugin that sets up Claude Code to take a ticket or a design to a reviewed, tested pull request, and lets several sessions share one machine.**
 
-[![Release](https://img.shields.io/github/v/release/mohammed-salah-zidane/claude-code-harness-kit)](https://github.com/mohammed-salah-zidane/claude-code-harness-kit/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Version](https://img.shields.io/github/v/release/mohammed-salah-zidane/claude-code-harness-kit?label=version)](https://github.com/mohammed-salah-zidane/claude-code-harness-kit/releases/latest) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/demo.png">
