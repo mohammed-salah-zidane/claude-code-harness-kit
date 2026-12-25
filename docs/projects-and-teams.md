@@ -11,7 +11,7 @@ The plugin is the same in every project. What belongs to one project stays in th
 | `CLAUDE.md` | Its commands, hard rules, decisions and traps. Where it differs from the general rules, it wins. `templates/project-CLAUDE.md` is a model. | You |
 | `.claude/rules/*.md` | Rules that load only when matching files are touched: architecture, design system, languages, platform parity. `templates/rules/` has outlines. | You, or `/architecture` |
 | `.claude/dev.json` | What `dev` should run, when its own reading is not right | `dev init`, then you |
-| `.claude/kit.json` | [Who merges a pull request](#who-merges), and [how many agents work at once](#how-many-agents) | `/ship-ticket`, with you, on its first run |
+| `.claude/kit.json` | [Who merges a pull request](#who-merges), [how many agents work at once](#how-many-agents), and [when a conversation is too long](#when-a-conversation-is-too-long) | `/ship-ticket`, with you, on its first run |
 | `.claude/ship-ticket/profile.md` | Tracker, branches, platforms, commands, devices, languages | `/ship-ticket`, with you, on its first run |
 | `.claude/ship-design/profile.md` | Where the design is and how it is read, tokens, platforms, languages | `/ship-design`, the same way |
 | `.claude/release-notes/profile.md` | Where the notes live, languages, the voice | `/release-notes`, the same way |
@@ -60,6 +60,17 @@ With nothing set there is no limit: every part of the work that can run on its o
 The first one that is set counts, from the top. A guard refuses an agent above the limit, and Claude waits or does that part itself. Agents that already work when you lower the limit finish their job.
 
 More agents finish sooner and use more tokens. Builds and tests still wait in the shared queue, so many agents do not mean many builds at once. The limit does not count the agents of a workflow; `CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS` does that.
+
+## When a conversation is too long
+
+A conversation is compacted when it is full. After dozens of times it reads files again at every turn and forgets decisions. After each compaction a script reads the session's own log. It asks for a handoff when one of these is true:
+
+- the conversation was compacted 40 times;
+- from 20 times on, a third of the time since the last 15 went into compacting and finding the way back.
+
+On 207 conversations of three weeks this named 14, after 2 to 22 hours of work. Nothing is stopped. Claude goes on with the piece in hand, writes the pages while builds run, and gives you the prompt for a fresh session at the end of that piece. `/kit:handoff` does the same whenever you want it. The pages lie in `.claude/handoff/`, which git ignores.
+
+`{ "handoff": 25 }` in `.claude/kit.json` sets another number, and `{ "handoff": false }` switches it off.
 
 ## A team
 

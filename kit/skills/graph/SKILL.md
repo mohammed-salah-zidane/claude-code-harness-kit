@@ -72,7 +72,7 @@ Point at files instead of pasting their content. Never put your own conclusions 
 - Read a node's report and its diff. Do not ask it to repeat them in chat.
 - Long command output goes to a file; read the failing part.
 - You do not drive devices, and you do not build a part a node could build. You write contracts, run gates, fix the small things a gate finds, and talk to the owner.
-- At a part boundary, bring `GRAPH.md` up to date, then compact with it as the focus, or clear and read it again. One part's history does not ride into the next.
+- At a part boundary, bring `GRAPH.md` up to date, then compact with it as the focus, or clear and read it again. One part's history does not ride into the next. When the session's first lines say that the conversation is long, write the handoff (`kit:handoff`) into the run folder, `handoff/`, and change to a fresh session at the end of the group.
 - **Builders build, the lead checks.** A builder compiles a group, sends one line and takes its next brief; it takes no pictures, compares nothing and runs no suites. While it builds, you check what came in, send one list of exact fixes per group or repair small things yourself, and prepare the next words, values and briefs.
 - **Two briefs ahead.** Keep two briefs in each builder's queue folder, `01-….md`, `02-….md`. When the builder finishes, a hook moves the first one to `taken/` and hands it over, so nobody waits for you. A list of fixes goes in as `00-fixes.md` and comes first. A file called `STOP` ends the handing over; an empty queue lets the builder stop.
 - **Every step that compiles is committed** on the feature branch by the project's step script, and you push after each group. Never on the main or the development branch.

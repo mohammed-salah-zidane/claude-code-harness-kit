@@ -137,7 +137,7 @@ The kit is one plugin, `kit`, that Claude Code reads straight from this folder. 
 What the plugin brings:
 
 - The agents `kit:scout`, `kit:builder`, `kit:reviewer` and `kit:tester`. They use the model aliases `sonnet` and `opus`. If my plan lacks one, tell me. `kit:scout` and `kit:reviewer` are read-only by instruction, not by tool: they keep Bash for `git diff` and searches.
-- The skills `/kit:graph` and `/kit:architecture`, which cost nothing until I start them, and `kit:design-gate`, `/kit:ship-ticket`, `/kit:ship-design` and `/kit:release-notes`. Step 6 uses `/kit:architecture` and says how each project gets its profile. A plain name such as `/graph` works too, unless I have a skill of my own with that name.
+- The skills `/kit:graph` and `/kit:architecture`, which cost nothing until I start them, and `kit:design-gate`, `/kit:ship-ticket`, `/kit:ship-design`, `/kit:release-notes` and `/kit:handoff`. Step 6 uses `/kit:architecture` and says how each project gets its profile. A plain name such as `/graph` works too, unless I have a skill of my own with that name.
 - The guards, the first lines of a session, the builder's queue, and the commands `dev`, `heavy`, `device`, `clean` and `sync-setup` in `~/.claude/bin`. `templates/settings/README.md` says what each hook does.
 
 ## Step 6. Each project

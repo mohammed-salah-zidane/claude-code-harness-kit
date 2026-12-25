@@ -213,7 +213,7 @@ Needs: <a decision between A and B | a fix in X first | access to Y>
 
 ## 9. Hand-test case list (end of phase 5)
 
-One block per starting state. A tester gets one block, sized to finish inside its 40-minute budget. Write each step as the label to tap and the text that proves it, in the language the case runs in, so the tester can use `scripts/device.py <target> go "<label>" "<text>"`.
+One block per starting state. A tester gets one block, sized to finish inside its 40-minute budget. Write each step as the label to tap and the text that proves it, in the language the case runs in, so the tester can use `scripts/device.py <target> go "<label>" "<text>"`. Write the steps of the block as a file too, `cases-<A>.txt`, for `scripts/device.py <target> play cases-<A>.txt <evidence folder>`: a line `# A1 the new account is listed`, then one command per line, and each case opens its own screen, by its door where there is one. One file serves both platforms where the labels are the same. After a fix the failed cases play again in seconds: `play cases-<A>.txt <evidence folder> 3,7`.
 
 ```
 ### State <A>: <signed in, paid plan, base language, light> on <device id>

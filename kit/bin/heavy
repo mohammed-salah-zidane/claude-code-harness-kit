@@ -1,23 +1,34 @@
 #!/usr/bin/env python3
-"""heavy: one queue on this Mac for heavy jobs (a full build, a test suite, a render), shared by every project.
+"""heavy: shares this Mac's power between the heavy jobs (full builds, test suites, renders) of every project and session.
 
-  heavy <command> [arguments]    waits for a free place, then runs the command and returns its exit code
+  heavy <command> [arguments]    starts the command as soon as the machine can carry it, and returns its exit code
   heavy --limit <minutes> <command> …   also stops the command when it ran that long (exit code 124); waiting does not count
-  heavy --status                 who runs, who waits, and the free disk
+  heavy --status                 who runs, who waits and for what, and the free disk
   heavy --measure                how long the last jobs waited and ran
+  heavy --hold <device> [minutes]   keeps a simulator or an emulator for this session (5 minutes); exit 4 when it is in use
+  heavy --free <device>          gives it back
 
-Two jobs run at a time (HEAVY_SLOTS), a third while the memory is not short (HEAVY_MORE), and none starts below 10 GB
-of free disk (HEAVY_MIN_GB; exit code 75). Every Claude session gets its turn: the next place goes to the session with
-the fewest running jobs, then to the job that waited longest, and one session never holds more than HEAVY_SLOTS places.
-Stopping a job stops everything it started.
+How many jobs run is measured, not fixed. Two always may (HEAVY_SLOTS), a third while the memory is not short (HEAVY_MORE).
+After those:
+  - a job whose earlier runs were short (two minutes) gets a place of its own, so it never waits behind long suites;
+  - while a third of the processor stands idle, one more job starts every 20 seconds, up to six (HEAVY_MOST);
+  - a job that writes nothing and does nothing for ten minutes keeps running, but its place goes to somebody else.
+Jobs that would break each other wait only for each other: two test runs on one simulator, two builds into one folder. Others go past them.
+Every session gets its turn: the next place goes to the session with the fewest running jobs, then to the job that waited
+longest, and ten minutes of waiting count as much as one running job less. None starts below 10 GB of free disk (HEAVY_MIN_GB;
+exit code 75). HEAVY_MOST=3 brings back three fixed places. Stopping a job stops everything it started.
 Run it in the background when it may have to wait. A job started by another heavy job shares its place.
 """
+import collections
+import contextlib
+import ctypes
 import fcntl
 import json
 import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -26,9 +37,11 @@ from pathlib import Path
 RUN = Path(os.environ.get("HEAVY_DIR") or Path.home() / ".claude" / "run" / "heavy")
 SLOTS = int(os.environ.get("HEAVY_SLOTS", "2"))
 MORE = int(os.environ.get("HEAVY_MORE", "1"))
+MOST = max(int(os.environ.get("HEAVY_MOST", "6")), SLOTS + MORE)
 WHO = os.environ.get("CLAUDE_CODE_SESSION_ID") or Path.cwd().name
 MIN_GB = float(os.environ.get("HEAVY_MIN_GB", "10"))
 LOG = RUN / "log.jsonl"
+SHORT, QUIET, IDLE, APART, AGE = 120, 600, 0.35, 20, 600
 
 def free_gb():
     return shutil.disk_usage(Path.home()).free / 1e9
@@ -42,24 +55,176 @@ def held(f):
     fcntl.flock(f, fcntl.LOCK_UN)
     return False
 
-def roomy():
-    """Whether macOS reports that memory is not short. Elsewhere the answer is yes."""
+def sysctl(name):
+    """One number macOS keeps about itself; None elsewhere."""
+    value, size = ctypes.c_int(), ctypes.c_size_t(4)
     try:
-        level = subprocess.run([shutil.which("sysctl") or "/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level"], capture_output=True, text=True).stdout.strip()
-    except FileNotFoundError:
-        return True
-    return level in ("", "1")
+        return value.value if ctypes.CDLL(None).sysctlbyname(name, ctypes.byref(value), ctypes.byref(size), None, 0) == 0 else None
+    except (AttributeError, OSError):
+        return None
+
+def memory_left():
+    """The share of memory that is free, in percent; None when nobody says."""
+    try:
+        rows = dict(re.findall(r"(?m)^(MemTotal|MemAvailable):\s+(\d+)", Path(os.environ.get("HEAVY_MEMINFO") or "/proc/meminfo").read_text()))
+        return 100 * int(rows["MemAvailable"]) // int(rows["MemTotal"])
+    except (OSError, KeyError, ZeroDivisionError):
+        return sysctl(b"kern.memorystatus_level")
+
+def ticks():
+    """The processor's time since the start: (idle, all). None when it cannot be read."""
+    try:
+        if sys.platform == "darwin":
+            lib, now, size = ctypes.CDLL(None), (ctypes.c_uint * 4)(), ctypes.c_uint(4)
+            return (now[2], sum(now)) if lib.host_statistics(lib.mach_host_self(), 3, now, ctypes.byref(size)) == 0 else None
+        now = [int(n) for n in Path("/proc/stat").read_text().split("\n", 1)[0].split()[1:9]]
+        return now[3] + now[4], sum(now)
+    except (AttributeError, OSError, ValueError, IndexError):
+        return None
+
+class Machine:
+    """What the machine has left. The idle share is the one of the last ten seconds."""
+
+    def __init__(self):
+        self.seen = collections.deque()
+
+    def look(self):
+        pressure = int(os.environ.get("HEAVY_PRESSURE") or sysctl(b"kern.memorystatus_vm_pressure_level") or 1)
+        left = memory_left()
+        disk = free_gb() >= 2 * MIN_GB
+        if left is not None and sys.platform != "darwin" and left < 10:
+            pressure = 4 if left < 5 else 2
+        self.roomy, self.light, self.wide = pressure == 1, pressure <= 2 and disk, pressure == 1 and disk and (left is None or left >= 25)
+        now = ticks()
+        if now:
+            self.seen.append((time.time(), *now))
+        while len(self.seen) > 2 and self.seen[1][0] < time.time() - 10:
+            self.seen.popleft()
+        first, last = (self.seen[0], self.seen[-1]) if self.seen else ((0, 0, 0), (0, 0, 0))
+        share = (last[1] - first[1]) / (last[2] - first[2]) if last[0] - first[0] >= 5 and last[2] > first[2] and last[1] >= first[1] else 0
+        self.idle = float(os.environ.get("HEAVY_IDLE") or share)
+        return self
+
+def kind(command):
+    """What stays the same when the same job runs again: its first words, without paths, numbers and ids."""
+    return " ".join(re.sub(r"[0-9a-fA-F]{6,}|\d+", "#", os.path.basename(w.rstrip("/"))) for w in command[:120].split()[:8])
+
+def is_short(command):
+    """Whether the earlier runs of this job say that it ends within two minutes."""
+    try:
+        rows = [json.loads(line) for line in LOG.read_text().splitlines()[-3000:]]
+    except (OSError, ValueError):
+        return False
+    ran = sorted([r["ran"] for r in rows if kind(r["command"]) == kind(command)][-8:])
+    return len(ran) >= 3 and ran[int(len(ran) * 0.8)] <= SHORT
+
+def uses(job):
+    """What only one job at a time can use: the device it tests on, and the folder xcodebuild builds into."""
+    if "uses" in job:
+        return set(job["uses"])
+    command = job.get("command", "")
+    xcode = re.search(r"(?<![\w.-])xcodebuild(?![\w.-])", command)
+    found = set()
+    if not xcode or re.search(r"(?<![\w/.-])test(-without-building)?(?![\w/.-])", command):
+        found |= {i.upper() for i in re.findall(r"\bid=([0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})", command)}
+        found |= set(re.findall(r"\bemulator-\d+", command))
+    if xcode and not re.search(r"\btest-without-building\b", command):
+        named = re.search(r"-derivedDataPath[ =](\S+)", command)
+        if named or job.get("at"):
+            found.add("build " + os.path.normpath(os.path.join(job.get("at") or "", os.path.expanduser(named.group(1).strip("\"'")) if named else "")))
+    return found
+
+def hold_file(device):
+    return RUN / f"hold-{re.sub(r'[^A-Za-z0-9-]', '_', device)}"
+
+def holder(device, who):
+    """The other session that keeps this device now, or None."""
+    try:
+        kept = json.loads(hold_file(device).read_text())
+    except (OSError, ValueError):
+        return None
+    return kept if kept["until"] > time.time() and kept["who"] != who else None
+
+def hold(device, minutes):
+    """Keeps a device for this session. A hand test and a test run on one simulator end each other."""
+    device = device.upper() if re.fullmatch(r"[0-9A-Fa-f-]{36}", device) else device
+    with alone():
+        return keep(device, minutes)
+
+@contextlib.contextmanager
+def alone():
+    """One process at a time looks at the places and the devices and takes one."""
+    RUN.mkdir(parents=True, exist_ok=True)
+    with (RUN / "taking").open("a") as one:
+        fcntl.flock(one, fcntl.LOCK_EX)
+        yield
+
+def running_jobs():
+    """The running jobs, read again while one of them is being written."""
+    for _ in range(20):
+        try:
+            return [job for _, job in jobs("slot")]
+        except ValueError:
+            time.sleep(0.1)
+    return [job for _, job in jobs("slot", whole=False)]
+
+def keep(device, minutes):
+    kept = holder(device, WHO)
+    if kept:
+        print(f"heavy: {device} is in use by another session ({kept['dir']}) until {time.strftime('%H:%M', time.localtime(kept['until']))}. "
+              "Take a free device from `device list`, or do other work first.", file=sys.stderr)
+        return 4
+    job = next((job for job in running_jobs() if device in uses(job)), None) if not os.environ.get("HEAVY_HELD") else None
+    if job:
+        print(f"heavy: a test run of {job['dir']} uses {device}. Take a free device from `device list`, or wait until it ends (`heavy --status`).", file=sys.stderr)
+        return 4
+    try:
+        until = json.loads(hold_file(device).read_text())["until"]
+    except (OSError, ValueError, KeyError):
+        until = 0
+    part = RUN / f"part-{os.getpid()}"
+    part.write_text(json.dumps({"who": WHO, "dir": Path.cwd().name, "until": max(until, time.time() + minutes * 60)}))
+    part.replace(hold_file(device))
+    return 0
+
+def free(device):
+    device = device.upper() if re.fullmatch(r"[0-9A-Fa-f-]{36}", device) else device
+    with alone():
+        if holder(device, WHO):
+            print(f"heavy: another session keeps {device}", file=sys.stderr)
+            return 4
+        hold_file(device).unlink(missing_ok=True)
+        return 0
+
+def why(job, running):
+    """Why a job waits although there may be a place."""
+    mine = uses(job)
+    for other in running:
+        if mine & uses(other):
+            return f"  (after {other.get('dir')}: both use {min(mine & uses(other))[:60]})"
+    for device in mine:
+        kept = holder(device, job.get("who"))
+        if kept:
+            return f"  ({kept['dir']} tests on {device} until {time.strftime('%H:%M', time.localtime(kept['until']))})"
+    return ""
 
 def status():
+    running = []
     for path in [*sorted(RUN.glob("slot-*")), *sorted(RUN.glob("wait-*"))]:
         with path.open("r+") as f:
             if held(f):
-                job = json.loads(f.read() or "{}")
-                word = "runs " if path.name.startswith("slot") else "waits"
-                print(f"{word} {int(time.time() - job.get('since', time.time())) // 60:>3} min  {job.get('dir', '')}  {job.get('command', '')[:90]}")
+                try:
+                    job = json.loads(f.read() or "{}")
+                except ValueError:
+                    continue
+                runs, now = path.name.startswith("slot"), time.time()
+                if runs:
+                    running.append(job)
+                note = f"  (nothing written and nothing done for {int(now - job['quiet']) // 60} min)" if job.get("quiet") else "" if runs else why(job, running)
+                print(f"{'runs ' if runs else 'waits'} {int(now - job.get('since', now)) // 60:>3} min  {job.get('dir', '')}  {job.get('command', '')[:90]}{note}")
             elif path.name.startswith("wait"):
                 path.unlink(missing_ok=True)
-    print(f"{SLOTS} places and {MORE} more while memory is not short, {free_gb():.0f} GB of disk free")
+    print(f"{SLOTS} places, {MORE} more while memory is not short, up to {MOST} while the processor is idle; {free_gb():.0f} GB of disk free")
 
 def measure():
     rows = [json.loads(line) for line in LOG.read_text().splitlines()[-200:]] if LOG.exists() else []
@@ -98,26 +263,69 @@ def tell(pids, number):
             pass
     return alive
 
-def watch(argv, limit, env=None):
+def worked(pids):
+    """The processor seconds each of these processes used so far."""
+    text = subprocess.run(["ps", "-o", "pid=,time=", "-p", ",".join(map(str, pids))], capture_output=True, text=True).stdout.split()
+    used = {}
+    for pid, clock in zip(text[::2], text[1::2]):
+        days, _, clock = clock.rpartition("-")
+        used[pid] = int(days or 0) * 86400 + sum(float(p) * 60 ** n for n, p in enumerate(reversed(clock.split(":"))))
+    return used
+
+def daemons(pids):
+    """Gradle's background processes when one of these runs Gradle: they do its work and do not belong to it."""
+    rows = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True, errors="replace").stdout.splitlines()
+    gradle = [int(row.split(None, 1)[0]) for row in rows if "gradle" in row]
+    return [pid for pid in gradle if pid not in pids] if set(gradle) & set(pids) else []
+
+class Still:
+    """Whether a job writes nothing and does nothing. A job whose output goes somewhere else than into a file never counts."""
+
+    def __init__(self, pid):
+        self.pid, self.since, self.seen, self.work = pid, time.time(), {}, 0
+        self.file = stat.S_ISREG(os.fstat(1).st_mode)
+
+    def look(self):
+        """When it went still, or 0."""
+        if not self.file:
+            return 0
+        pids = tree(self.pid)
+        now = worked(pids + daemons(pids))
+        self.work += sum(max(used - self.seen.get(pid, 0), 0) for pid, used in now.items())
+        self.seen = now
+        if self.work > (time.time() - self.since) * 0.01 + 1 or os.fstat(1).st_mtime > self.since:
+            self.since, self.work = time.time(), 0
+        return self.since if time.time() - self.since > QUIET else 0
+
+def watch(argv, limit, env=None, tell_quiet=None):
     """Runs the command and returns its exit code. A signal to this process, or the limit, reaches all it started."""
     child = subprocess.Popen(argv, env=env)
     for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(s, lambda number, _: tell(tree(child.pid), number))
-    try:
-        code = child.wait(limit)
-        return code if code >= 0 else 128 - code
-    except subprocess.TimeoutExpired:
-        print(f"heavy: stopped after {limit / 60:g} minutes", file=sys.stderr)
-        pids = tell(tree(child.pid), signal.SIGTERM)
-        until = time.time() + 30
-        while (child.poll() is None or tell(pids, 0)) and time.time() < until:
-            time.sleep(0.2)
-        tell(pids, signal.SIGKILL)
-        child.wait()
-        return 124
+    end, still, was = time.time() + limit if limit else None, Still(child.pid), 0
+    while True:
+        try:
+            code = child.wait(min(30, max(end - time.time(), 0)) if end else 30)
+            return code if code >= 0 else 128 - code
+        except subprocess.TimeoutExpired:
+            if end and time.time() >= end:
+                break
+            since = still.look()
+            if tell_quiet and since != was:
+                was = since
+                tell_quiet(since)
+    print(f"heavy: stopped after {limit / 60:g} minutes", file=sys.stderr)
+    pids = tell(tree(child.pid), signal.SIGTERM)
+    until = time.time() + 30
+    while (child.poll() is None or tell(pids, 0)) and time.time() < until:
+        time.sleep(0.2)
+    tell(pids, signal.SIGKILL)
+    child.wait()
+    return 124
 
-def jobs(kind):
-    """The live jobs of one kind (slot or wait): the file's name and what it holds. ValueError while one is being written."""
+def jobs(kind, whole=True):
+    """The live jobs of one kind (slot or wait): the file's name and what it holds. While one is being written: ValueError, or
+    without `whole` the others."""
     for path in RUN.glob(f"{kind}-*"):
         try:
             with path.open("r+") as f:
@@ -125,21 +333,51 @@ def jobs(kind):
                     yield path.name, json.loads(f.read())
         except FileNotFoundError:  # it just left
             continue
+        except ValueError:
+            if whole:
+                raise
 
-def turn(asked):
-    """Whether the next free place is this job's."""
-    me = f"wait-{os.getpid()}"
+def who(job):
+    return job.get("who") or job.get("dir")
+
+def may(job, running, machine, now):
+    """Whether this job could start now. The same rule for the job that asks and for those it lets go first."""
+    mine = uses(job)
+    if len(running) >= MOST or any(mine & uses(r) for r in running) or any(holder(d, who(job)) for d in mine):
+        return False
+    works = [r for r in running if not r.get("quiet")]
+    own = sum(who(r) == who(job) for r in works)
+    if own < SLOTS and (len(works) < SLOTS or machine.roomy and len(works) < SLOTS + MORE):
+        return True
+    if own < SLOTS and job.get("short") and machine.light and len(works) == SLOTS + (MORE if machine.roomy else 0):
+        return True
+    return own < MOST - 1 and machine.wide and machine.idle >= IDLE and all(now - r.get("since", 0) >= APART for r in running)
+
+def rank(job, running, now):
+    return sum(who(r) == who(job) and not r.get("quiet") for r in running) - int((now - job["since"]) // AGE), job["since"], job["pid"]
+
+def turn(me, machine):
+    """Whether the next place is this job's."""
     try:
-        running = [job.get("who") or job.get("dir") for _, job in jobs("slot")]
-        mine = running.count(WHO)
-        if mine >= SLOTS:
+        running, now = [job for _, job in jobs("slot")], time.time()
+        if not may(me, running, machine.look(), now):
             return False
-        for name, job in jobs("wait"):
-            if name != me and (running.count(job.get("who") or job.get("dir")), job["since"], name) < (mine, asked, me):
-                return False
+        return not any(rank(job, running, now) < rank(me, running, now) and may(job, running, machine, now)
+                       for _, job in jobs("wait") if job["pid"] != me["pid"])
     except (ValueError, KeyError):
         return False
-    return len(running) < SLOTS or roomy()
+
+def take(job):
+    """A free place with this job written into it, or None."""
+    for n in range(MOST):
+        f = (RUN / f"slot-{n}").open("a+")
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            f.close()
+            continue
+        write(f, json.dumps({**job, "since": time.time()}))  # before it stops waiting: the others count it
+        return f
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
@@ -148,6 +386,10 @@ def main(argv):
         return status() or 0
     if argv[0] == "--measure":
         return measure() or 0
+    if argv[0] == "--hold" and len(argv) in (2, 3):
+        return hold(argv[1], float(argv[2]) if len(argv) == 3 else 5)
+    if argv[0] == "--free" and len(argv) == 2:
+        return free(argv[1])
     limit = None
     if argv[0] == "--limit" and len(argv) > 2 and re.fullmatch(r"[\d.]+", argv[1]):
         limit, argv = float(argv[1]) * 60, argv[2:]
@@ -159,28 +401,24 @@ def main(argv):
     if free_gb() < MIN_GB:
         print(f"heavy: only {free_gb():.1f} GB of disk is free, {MIN_GB:.0f} are needed. `clean list` shows what can go.", file=sys.stderr)
         return 75
-    asked, job = time.time(), {"pid": os.getpid(), "who": WHO, "dir": Path.cwd().name, "command": " ".join(argv)}
+    asked, command, machine = time.time(), " ".join(argv), Machine()
+    job = {"pid": os.getpid(), "who": WHO, "dir": Path.cwd().name, "command": command, "short": is_short(command), "since": asked}
+    job["uses"] = sorted(uses({**job, "at": os.getcwd()}))
     slot, told = None, False
     waiting = RUN / f"wait-{os.getpid()}"
     with waiting.open("w") as w:
         fcntl.flock(w, fcntl.LOCK_EX)
-        write(w, json.dumps({**job, "since": asked}))
+        write(w, json.dumps(job))
         try:
             while slot is None:
-                for n in range(SLOTS + MORE if turn(asked) else 0):
-                    f = (RUN / f"slot-{n}").open("a+")
-                    try:
-                        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                        write(f, json.dumps({**job, "since": time.time()}))  # before it stops waiting: the others count it
-                        slot = f
-                        break
-                    except BlockingIOError:
-                        f.close()
-                else:
+                if turn(job, machine):
+                    with alone():  # looked at again: of two that ask in the same moment, the second one sees the first
+                        slot = take(job) if turn(job, machine) else None
+                if slot is None:
                     if not told:
                         print("heavy: waiting for a place", file=sys.stderr, flush=True)
                         told = True
-                    time.sleep(0.3)
+                    time.sleep(0.3 if time.time() - asked < 10 else 1)
         finally:
             waiting.unlink(missing_ok=True)
     if free_gb() < MIN_GB:
@@ -190,7 +428,12 @@ def main(argv):
     if told:
         print(f"heavy: started after {began - asked:.0f} s", file=sys.stderr, flush=True)
     write(slot, json.dumps({**job, "since": began}))
-    code = watch(argv, limit, {**os.environ, "HEAVY_HELD": "1"})
+
+    def quiet(since):
+        write(slot, json.dumps({**job, "since": began, "quiet": since}))
+        if since:
+            print(f"heavy: nothing written and nothing done for {(time.time() - since) / 60:.0f} minutes. It goes on, and its place went to another job", file=sys.stderr, flush=True)
+    code = watch(argv, limit, {**os.environ, "HEAVY_HELD": "1"}, quiet)
     write(slot, "")
     with LOG.open("a") as f:
         f.write(json.dumps({"at": int(began), "waited": round(began - asked, 1), "ran": round(time.time() - began, 1),

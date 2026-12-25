@@ -121,7 +121,7 @@ Why: reading your diff as a suspect's catches most of what a device catches slow
 
 ## 11. One hand test against the design
 
-Do: one hand test, after the tests, by somebody who did not build the screen (the design gate: `design-gate` skill): install on a device per platform, drive the real flow to the designed state, save something. Compare a screenshot beside the frame, exported from the source at the same size: copy, order, spacing, type, color in both themes, radius, shadow, icons, motion; a screen that does not match is fixed, then reshot alone. Give the `kit:tester` agent the states: light, dark, right-to-left, empty, loading, error, offline, locked, long strings, large text.
+Do: one hand test, after the tests, by somebody who did not build the screen (the design gate: `design-gate` skill): install on a device per platform, drive the real flow to the designed state, save something. Compare a screenshot beside the frame, exported from the source at the same size: copy, order, spacing, type, color in both themes, radius, shadow, icons, motion; a screen that does not match is fixed, then reshot alone. Give the `kit:tester` agent the states: light, dark, right-to-left, empty, loading, error, offline, locked, long strings, large text. Reach each state through the debug build's door for that screen where the project has one, and take all pictures in one run (`device.py <target> play`), so the time goes into comparing.
 Proof: side-by-side screenshots per state in `<EVIDENCE-FOLDER>`.
 Why: "it compiles" is not done; seen running and matching is.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """SessionStart: where the work stands, in a few lines: the branch, what is not committed, the page that names the next
-step, the order of a task, who merges when that is a teammate, a limit on agents when one is set, the parts `dev` can build and test, a disk that is nearly full, jobs in the shared queue, and copies of the setup
+step, whether the conversation grew so long that a handoff is due, the order of a task, who merges when that is a teammate, a limit on agents when one is set, the parts `dev` can build and test, a disk that is nearly full, jobs in the shared queue, and copies of the setup
 that differ. First it keeps the kit's fixed addresses, `~/.claude/kit` and `~/.claude/bin/<command>`, for scripts, for a
 terminal and for rules that name a file. Never blocks.
 
@@ -19,12 +19,13 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent_limit
+import long_session
 import merge_rule
 
 KIT = Path(__file__).resolve().parent.parent
 HOME = Path.home() / ".claude"
 BIN = HOME / "bin"
-PAGES = ["HANDOFF.md", "NEXT.md", ".claude/graph/*/NEXT.md", ".claude/worktrees/*.evidence/graph/handoff/START.md"]
+PAGES = [".claude/handoff/*/START.md", "HANDOFF.md", "NEXT.md", ".claude/graph/*/NEXT.md", ".claude/worktrees/*.evidence/graph/handoff/START.md"]
 
 ORDER = ("The shared setup holds here, whether the person names it or not: ~/.claude/CLAUDE.md and this project's own rules. The order of a task: design first "
          "when people see it; all of it built with its tests; one /code-review high; its fixes in one batch; the latest base branch; the full tests "
@@ -59,7 +60,7 @@ def main():
         agent_limit.tidy()
     except OSError:  # two sessions at once, or a folder it may not write
         pass
-    lines = []
+    lines = [long] if (long := long_session.line(data)) else []
     root = out("git", "rev-parse", "--show-toplevel", cwd=data.get("cwd") or ".")
     if root:
         lines.append(ORDER)
@@ -67,9 +68,10 @@ def main():
         behind = out("git", "rev-list", "--left-right", "--count", "@{u}...HEAD", cwd=root).split()
         apart = f", {behind[1]} ahead and {behind[0]} behind its remote" if len(behind) == 2 and behind != ["0", "0"] else ""
         lines.append(f"{Path(root).name}: on {out('git', 'branch', '--show-current', cwd=root) or 'no branch'}, {changed} files not committed{apart}")
-        pages = [p for g in PAGES for p in glob.glob(os.path.join(root, g)) if time.time() - os.path.getmtime(p) < 14 * 86400]
+        main = Path(out("git", "rev-parse", "--path-format=absolute", "--git-common-dir", cwd=root)).parent
+        pages = [p for r in {root, str(main)} for g in PAGES for p in glob.glob(os.path.join(r, g)) if time.time() - os.path.getmtime(p) < 14 * 86400]
         for p in sorted(pages, key=os.path.getmtime, reverse=True)[:2]:
-            lines.append(f"Where the work stands: {os.path.relpath(p, root)} ({time.strftime('%d %b %H:%M', time.localtime(os.path.getmtime(p)))})")
+            lines.append(f"Where the work stands: {os.path.relpath(p, root) if p.startswith(root + os.sep) else p} ({time.strftime('%d %b %H:%M', time.localtime(os.path.getmtime(p)))})")
         if merge_rule.waits(root):
             lines.append("Pull requests here wait for a teammate's approval (.claude/kit.json): open one, ask for the review, and do not merge before it")
     most, who = agent_limit.limit(None, data.get("cwd") or ".")

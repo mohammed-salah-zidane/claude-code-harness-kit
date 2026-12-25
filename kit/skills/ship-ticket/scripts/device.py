@@ -15,25 +15,42 @@
   type <text>                   type into the focused field (never a password: see the project's test-account rules)
   shot <file.png>               save a screenshot
   launch <bundle id | package>  start the app        stop <bundle id | package>   end it
+  open <url>                    a link into the app, for example the debug build's door to one screen
+  play <file> <folder> [n,n]    a whole case list in one step: one line per case, the screen's text and a picture of each
+                                failure in the folder. [n,n] plays only those cases again.
+
+A case list is one command per line; a line with # starts a case, and every case opens its own screen:
+
+  # 1 an expense is saved
+  open myapp://add
+  go "Amount" "Done"
+  type 12.50
+  go "Save" "12.50"
+  shot 1-saved.png
 
 A label matches an element whose text equals it (case ignored); when none does, the one element that contains it.
-Exit codes: 0 done, 1 not found or timed out, 2 wrong use, 3 the device needs a person.
+Every command keeps the device for this session for five minutes; another session is refused meanwhile.
+Exit codes: 0 done, 1 not found or timed out, 2 wrong use, 3 the device needs a person, 4 another session uses the device.
 DEVICE_TREE_FILE=<saved dump> reads the screen from a file instead of the device (for the self-test).
 """
-import shlex
+import contextlib
+import io
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 TAPPABLE = re.compile(r"Button|Cell|Link|Tab|Switch|Toggle|TextField|SearchField|MenuItem|Slider|Stepper|Picker", re.I)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 TAP_SETTLE = float(os.environ.get("DEVICE_TAP_SETTLE", "0.4"))
 POLL = 0.5
 MAX_LINES = 70
+HEAVY = Path(__file__).resolve().parents[3] / "bin" / "heavy"
 
 
 def run(cmd, timeout=40):
@@ -281,11 +298,73 @@ def ready(target):
     sys.exit(0)
 
 
+def keep(target, minutes):
+    """Two sessions on one device end each other's app: the first one keeps it."""
+    if HEAVY.exists() and not os.environ.get("DEVICE_TREE_FILE"):
+        p = subprocess.run([str(HEAVY), "--hold", target, str(minutes)], capture_output=True, text=True)
+        if p.returncode == 4:
+            print("BUSY " + p.stderr.strip().replace("heavy: ", ""))
+            sys.exit(4)
+
+
+def play(target, path, folder, only=""):
+    cases = []
+    for raw in open(path, encoding="utf-8"):
+        if raw.startswith("#"):
+            cases.append((raw.lstrip("# ").strip(), []))
+        elif raw.strip() and cases:
+            cases[-1][1].append(raw.strip())
+        elif raw.strip():
+            print("the list starts with a case: # 1 what it proves")
+            sys.exit(2)
+    os.makedirs(folder, exist_ok=True)
+    wanted, failed, ran = {n for n in only.split(",") if n}, 0, 0
+    for number, (name, steps) in enumerate(cases, 1):
+        if wanted and str(number) not in wanted:
+            continue
+        keep(target, 10)
+        began, ran, step, said = time.time(), ran + 1, "no steps", io.StringIO("the case has no steps")
+        for step in steps:
+            said = io.StringIO()
+            try:
+                words = shlex.split(step)
+                if words[0] == "shot" and len(words) == 2:
+                    words[1] = os.path.join(folder, words[1])
+                with contextlib.redirect_stdout(said):
+                    code = act(target, words[0], words[1:])
+            except SystemExit as stop:
+                code = stop.code
+            except Exception as error:  # a cut-off screen, a tool that hangs: this case failed, the others go on
+                said.write(f"{type(error).__name__}: {error}")
+                code = 1
+            if code:
+                break
+        if steps and not code:
+            print(f"PASS {number:>2} {name}  ({time.time() - began:.0f} s)", flush=True)
+            continue
+        failed += 1
+        note = os.path.join(folder, f"fail-{number}")
+        with open(note + ".txt", "w", encoding="utf-8") as f:
+            f.write(f"{name}\nstep: {step}\n\n{said.getvalue()}\n")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.suppress(Exception, SystemExit):
+            act(target, "shot", [note + ".png"])
+        print(f"FAIL {number:>2} {name}  at: {step}  ({said.getvalue().strip().splitlines()[0][:120] if said.getvalue().strip() else 'no answer'})  {note}.txt", flush=True)
+    print(f"{ran - failed} of {ran} cases passed" + ("" if ran else ": the list has no such case"))
+    return 1 if failed or not ran else 0
+
+
 def main():
     if len(sys.argv) < 3 or sys.argv[1] in ("-h", "--help"):
         print(__doc__)
         sys.exit(2)
     target, cmd, args = sys.argv[1], sys.argv[2], sys.argv[3:]
+    keep(target, 5)
+    if cmd == "play" and len(args) in (2, 3):
+        sys.exit(play(target, *args))
+    sys.exit(act(target, cmd, args))
+
+
+def act(target, cmd, args):
     try:
         if cmd == "ready":
             ready(target)
@@ -364,7 +443,15 @@ def main():
                     code, out, err = run(["adb", "-s", target, "shell", "monkey", "-p", args[0], "--pct-syskeys", "0", "-c",
                                           "android.intent.category.LAUNCHER", "1"])
             print("launched" if code == 0 else "launch failed: " + (err or out).strip()[:200])
-            sys.exit(0 if code == 0 else 1)
+            return 0 if code == 0 else 1
+        elif cmd == "open" and args:
+            if is_ios(target):
+                code, out, err = run(["xcrun", "simctl", "openurl", target, args[0]])
+            else:
+                code, out, err = run(["adb", "-s", target, "shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", shlex.quote(args[0])])
+                code = code or int(re.search(r"(?m)^Error", out + err) is not None)
+            print("opened" if code == 0 else "open failed: " + (err or out).strip()[:200])
+            return 0 if code == 0 else 1
         elif cmd == "stop" and args:
             if is_ios(target):
                 run(["xcrun", "simctl", "terminate", target, args[0]])
@@ -376,7 +463,8 @@ def main():
             sys.exit(2)
     except RuntimeError as error:
         print("ERROR " + str(error))
-        sys.exit(1)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

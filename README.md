@@ -44,7 +44,7 @@ The working rules and the tuned settings are a second step: see [the full setup]
   <img width="100%" src="docs/images/demo-light.svg" alt="A recording. Two Claude Code sessions run their tests at the same time. The first holds both places in the queue, the second gets the next free one, and a guard refuses a forced push.">
 </picture>
 
-Builds and tests of every session share one queue. Session 1 holds both places here, and session 2 still gets the next free one, before session 1's third job. Then a guard refuses a forced push. These are the kit's real commands in two small demo projects, with long lines shortened.
+Builds and tests of every session are shared out by one manager, [by what the machine can carry](docs/reference.md#commands). Session 1 holds both places here, and session 2 still gets the next free one, before session 1's third job. Then a guard refuses a forced push. These are the kit's real commands in two small demo projects, with long lines shortened.
 
 ## What you type
 
@@ -52,6 +52,7 @@ Builds and tests of every session share one queue. Session 1 holds both places h
 - **`/kit:ship-design <link>`** reads every value from Figma, Pencil or an HTML prototype, never off a screenshot. Then it builds the design and compares the result on a device.
 - **`/kit:graph`** gives each part of a large task to a builder with a written contract. Somebody else checks each part.
 - **`/kit:release-notes`** keeps what a person would notice, and writes every language the project has.
+- **`/kit:handoff`** moves a conversation that has become too long to a fresh one: the state, everything you asked for, the mistakes with their rules, and the prompt. A script measures when it is due.
 - **`/kit:architecture`** chooses an architecture with you, or writes down the one the code already follows.
 - **`dev test`** finds the project's own test commands, waits for a free place, and prints only the result and the lines that failed. `dev build` and `dev check` do the same.
 
@@ -78,7 +79,7 @@ Every part of the work that can run on its own gets its own agent, as many as it
 
 - [Installing](docs/install.md): the full setup, updates, and what the installer never does
 - [The whole flow](docs/flow.md): every step from the design to the merge, and a `/graph` run from the inside
-- [What is in the plugin](docs/reference.md): six skills, four agents, five commands, six hooks, and the words used here
+- [What is in the plugin](docs/reference.md): seven skills, four agents, six commands, eight hooks, and the words used here
 - [Your project and your team](docs/projects-and-teams.md): the files that stay in the project, and one fixed version for a team
 - [Why it works this way](docs/why.md): twelve reasons, the measurements and the sources
 - [Everything the original setup runs](docs/original-setup.md): plugins, MCP servers and skills beside the kit, with use counts

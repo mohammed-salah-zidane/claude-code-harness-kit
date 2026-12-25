@@ -11,9 +11,9 @@ The [chart on the front page](../README.md#the-whole-flow) shows the same steps 
 5. **One review.** `/code-review high` reads the whole change once, as a senior reviewer would: bugs, business rules, the product's key paths, the project's architecture, maintainability and scale.
 6. **The fixes are one batch.** Everything the review found is fixed together, with its tests, and one quick review reads the batch. A batch of words, colors or spacing gets none. A second quick review runs only when the fixes touched money, sync, saved data or security. Minor findings never start another round.
 7. **The tests run once, on the code that will be merged.** The latest base branch is merged in first. A suite that ran before the fixes would have to run again.
-8. **One hand test per platform, side by side.** A `tester` agent works through the written cases on a simulator, an emulator or a browser and saves pictures. It never changes code. Only the cases that failed run again.
+8. **One hand test per platform, side by side.** A `tester` agent works through the written cases on a simulator, an emulator or a browser and saves pictures. The list is a file that plays in one step, so the agent spends its time on the pictures and the failures. It never changes code. Only the cases that failed run again.
 9. **The pull request opens ready, with its evidence:** what and why, the changes, the hand test, the open gaps and the local runs. Nothing waits on a cloud run or a review bot. When you work alone it then merges by itself, or on your word. In a team it waits: a teammate reviews it, and nothing merges before the approval. [One line in the project](projects-and-teams.md#who-merges) decides.
-10. **The state lives in files:** the log, the evidence folder and the run file. Compacting or clearing the conversation loses nothing.
+10. **The state lives in files:** the log, the evidence folder and the run file. Compacting or clearing the conversation loses nothing. When a conversation has become [too long](projects-and-teams.md#when-a-conversation-is-too-long), `/kit:handoff` moves the work to a fresh one at the end of a piece.
 
 ## Inside a `/graph` run
 

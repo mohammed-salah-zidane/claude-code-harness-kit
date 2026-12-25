@@ -14,6 +14,8 @@ sys.dont_write_bytecode = True
 HOOKS = Path(__file__).resolve().parent
 BIN = HOOKS.parent / "bin"
 
+DEVICE = "-".join(("1" * 8, "2" * 4, "4" * 4, "8" * 4, "5" * 12))      # no real one: it only has the shape of a simulator's id
+
 class Setup(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -393,11 +395,11 @@ class Heavy(Setup):
     def setUp(self):
         super().setUp()
         self.memory(1)
-        self.env |= {"PATH": f"{self.home}/bin:{os.environ['PATH']}"}
+        self.env |= {"HEAVY_IDLE": "0", "HEAVY_MIN_GB": "0.1"}
 
     def memory(self, level):
-        """What macOS answers about its memory: 1 is enough, 2 and 4 are short."""
-        self.write("bin/sysctl", f"#!/bin/sh\necho {level}\n").chmod(0o755)
+        """What macOS says about its memory: 1 is enough, 2 and 4 are short."""
+        self.env["HEAVY_PRESSURE"] = str(level)
 
     def job(self, who, command, **env):
         """One job of one Claude session, started after the ones before it had time to queue."""
@@ -484,6 +486,135 @@ class Heavy(Setup):
         self.assertNotEqual(job.wait(10), 0)
         self.assertFalse(alive())
 
+    def test_a_short_job_does_not_wait_behind_long_ones(self):
+        log = "".join(json.dumps({"ran": 1, "waited": 0, "command": "sh -c echo quick >> /x/order"}) + "\n" for _ in range(3))
+        for level, places in ((1, 3), (2, 2)):
+            self.memory(level)
+            self.write("q/log.jsonl", log)                              # without the runs of the round before
+            jobs = [self.job(who, "sleep 4") for who in "abcd"]
+            self.assertEqual(self.shown(), (places, 4 - places))
+            self.assertEqual(self.job("e", f"echo quick >> {self.home}/order").wait(2.5), 0)
+            self.assertEqual([j.wait(30) for j in jobs], [0] * 4)
+        self.memory(4)
+        jobs = [self.job(who, "sleep 3") for who in "ab"] + [self.job("e", f"echo quick >> {self.home}/order")]
+        self.assertEqual(self.shown(), (2, 1))
+        self.assertEqual([j.wait(30) for j in jobs], [0] * 3)
+
+    def test_an_idle_processor_starts_more_one_after_the_other(self):
+        jobs = [self.job(who, "sleep 6", HEAVY_IDLE="0.9") for who in "abcde"]
+        self.assertEqual(self.shown(), (3, 2))                          # the last one started a moment ago
+        for slot in (self.home / "q").glob("slot-*"):
+            with slot.open("r+") as f:
+                job = json.loads(f.read())
+                f.seek(0)
+                f.write(json.dumps({**job, "since": job["since"] - 30}))
+        self.assertEqual(self.shown(), (4, 1))
+        self.assertEqual([j.wait(40) for j in jobs], [0] * 5)
+
+    def test_two_tests_on_one_simulator_wait_for_each_other_and_others_go_past(self):
+        one, two = DEVICE, DEVICE.replace("1", "9")
+        def test(who, device, seconds="3"):
+            return self.job(who, f"sleep {seconds}; : xcodebuild -destination platform=iOS,id={device} test-without-building")
+        jobs = [test("a", one), test("b", one, "0.1"), test("c", two, "0.1")]
+        text = self.run_it(BIN / "heavy", "--status", HEAVY_DIR=str(self.home / "q")).stdout
+        self.assertIn(f"both use {one}", text)
+        self.assertEqual(jobs[2].wait(2), 0)
+        self.assertIsNone(jobs[1].poll())
+        self.assertEqual([j.wait(20) for j in jobs], [0] * 3)
+
+    def test_two_tests_that_start_in_the_same_moment_never_share_a_simulator(self):
+        one = DEVICE
+        command = f"mkdir {self.home}/busy || echo clash >> {self.home}/order; sleep 0.4; rmdir {self.home}/busy; : xcodebuild -destination id={one} test"
+        jobs = [subprocess.Popen([BIN / "heavy", "sh", "-c", command], stderr=subprocess.DEVNULL,
+                                 env={**self.env, "HEAVY_DIR": str(self.home / "q"), "CLAUDE_CODE_SESSION_ID": who}) for who in "abcdef"]
+        self.assertEqual([j.wait(40) for j in jobs], [0] * 6)
+        self.assertFalse((self.home / "order").exists())
+
+    def test_a_device_belongs_to_one_session_at_a_time(self):
+        def heavy(who, *args):
+            return self.run_it(BIN / "heavy", *args, HEAVY_DIR=str(self.home / "q"), CLAUDE_CODE_SESSION_ID=who).returncode
+        one = DEVICE
+        self.assertEqual([heavy("a", "--hold", one, "30"), heavy("a", "--hold", one), heavy("b", "--hold", one.lower()), heavy("b", "--free", one)], [0, 0, 4, 4])
+        kept = json.loads((self.home / f"q/hold-{one}").read_text())["until"] - time.time()
+        self.assertGreater(kept, 25 * 60)                               # a later, shorter hold does not cut it
+        job = self.job("b", f": xcodebuild -destination id={one} test")
+        self.assertEqual(self.shown(), (0, 1))
+        self.assertEqual(heavy("a", "--free", one), 0)
+        self.assertEqual(job.wait(10), 0)
+        job = self.job("a", f"sleep 2; : xcodebuild -destination id={one} test")
+        time.sleep(0.4)
+        self.assertEqual((heavy("b", "--hold", one), heavy("a", "--hold", one), job.wait(10), heavy("b", "--hold", one)), (4, 4, 0, 0))
+        both = [subprocess.Popen([BIN / "heavy", "--hold", "emulator-5554"], env={**self.env, "HEAVY_DIR": str(self.home / "q"), "CLAUDE_CODE_SESSION_ID": who}, stderr=subprocess.DEVNULL) for who in "cdefgh"]
+        self.assertEqual(sorted(p.wait(20) for p in both), [0, 4, 4, 4, 4, 4])   # asked at the same moment
+
+    def test_what_a_command_uses(self):
+        rules = self.rules()
+        one = DEVICE
+        for command, wanted in ((f"xcodebuild -scheme A -destination id={one} test", {one, "build /a"}), (f"xcodebuild -destination id={one} build", {"build /a"}),
+                                (f"timeout 9 xcodebuild test-without-building -destination platform=iOS Simulator,id={one}", {one}),
+                                ("xcodebuild -derivedDataPath /d/x build-for-testing -scheme test", {"build /d/x"}), ("npm test", set()),
+                                ("xcodebuild build -derivedDataPath out", {"build /a/out"}),
+                                ("sh connected.sh emulator-5554", {"emulator-5554"}), ("./gradlew test", set())):
+            self.assertEqual(rules.uses({"command": command, "at": "/a"}), wanted, command)
+
+    def rules(self):
+        from importlib.machinery import SourceFileLoader
+        from importlib.util import module_from_spec, spec_from_loader
+        loader = SourceFileLoader("heavy_rules", str(BIN / "heavy"))
+        module = module_from_spec(spec_from_loader("heavy_rules", loader))
+        loader.exec_module(module)
+        return module
+
+    def test_a_still_job_gives_its_place_away_and_goes_on(self):
+        rules = self.rules()
+        def job(who, **more):
+            return {"pid": 1, "who": who, "since": 0, "command": "x", **more}
+        machine = rules.Machine()
+        machine.roomy, machine.light, machine.wide, machine.idle = True, True, False, 0
+        self.assertFalse(rules.may(job("d"), [job(w) for w in "abc"], machine, 999))
+        self.assertTrue(rules.may(job("d"), [job("a", quiet=5), job("b"), job("c")], machine, 999))
+        self.assertFalse(rules.may(job("d"), [job(w, quiet=5) for w in "abcefg"], machine, 999))
+        old, new = job("a", since=100), job("b", since=650)
+        self.assertLess(rules.rank(new, [job("a")], 660), rules.rank(old, [job("a")], 660))
+        self.assertLess(rules.rank(old, [job("a")], 701), rules.rank(new, [job("a")], 701))   # ten minutes of waiting
+        out = self.write("out")
+        code = ("import importlib.machinery as m, os, time, subprocess, sys\n"
+                f"h = m.SourceFileLoader('h', {str(BIN / 'heavy')!r}).load_module(); h.QUIET = 1\n"
+                "def still(command, busy=0):\n    p = subprocess.Popen(command, shell=True); s = h.Still(p.pid); time.sleep(1.6)\n    while sum(h.worked([p.pid]).values()) < busy: time.sleep(0.1)\n    r = s.look(); p.kill(); return bool(r)\n"
+                "a, b, c = still('exec sleep 9'), still('exec python3 -c \"while 1: pass\"', 1.5), None\n"
+                "s = h.Still(os.getpid()); real = h.tree, h.daemons; h.tree = lambda pid: []; h.daemons = lambda pids: [7]; h.worked = lambda pids: {str(p): 60 * s.n for p in pids}\n"
+                "s.n = 1; s.look(); time.sleep(1.2); s.n = 2; d = s.look(); time.sleep(1.2); e = s.look()\n"
+                "h.tree, h.daemons = real; s = h.Still(1); h.worked = lambda pids: s.now\nfor s.now in {'1': 90}, {'2': 3}, {'3': 3}: c = s.look(); time.sleep(1.2)\nprint(a, b, c, d, bool(e), file=sys.stderr)\n")
+        with out.open("w") as f:
+            r = subprocess.run([sys.executable, "-W", "ignore", "-c", code], stdout=f, stderr=subprocess.PIPE, text=True, env=self.env)
+        self.assertEqual(r.stderr.strip(), "True False 0 0 True")
+
+    def test_gradle_inside_a_script_and_a_job_half_written(self):
+        rules = self.rules()
+        daemon, script, other = [subprocess.Popen(["sh", "-c", c, name]) for c, name in (("sleep 20; :", "org.gradle.launcher.daemon"), ("sh -c 'sleep 20; :' ./gradlew; :", "test.sh"), ("sleep 20; :", "npm"))]
+        time.sleep(1)
+        self.assertIn(daemon.pid, rules.daemons(rules.tree(script.pid)))
+        self.assertEqual(rules.daemons(rules.tree(other.pid)), [])
+        for p in (daemon, script, other):
+            rules.tell(rules.tree(p.pid), 15)
+            p.wait(5)
+        rules.RUN = self.home / "q"
+        job = self.job("a", "sleep 6")
+        self.assertEqual(self.shown(), (1, 0))
+        half = (self.write("q/slot-5", "")).open("r+")
+        import fcntl
+        fcntl.flock(half, fcntl.LOCK_EX)
+        self.assertEqual([j["who"] for j in rules.running_jobs()], ["a"])
+        half.close()
+        self.assertEqual(job.wait(20), 0)
+
+    def test_memory_is_read_on_linux_too(self):
+        rules = self.rules()
+        os.environ["HEAVY_MEMINFO"] = str(self.write("meminfo", "MemTotal:       16000 kB\nMemFree: 1 kB\nMemAvailable:    2000 kB\n"))
+        self.addCleanup(os.environ.pop, "HEAVY_MEMINFO")
+        self.assertEqual(rules.memory_left(), 12)
+        self.assertFalse(rules.Machine().look().wide)
+
     def test_who_waited_longest_goes_first(self):
         env = {**self.env, "HEAVY_DIR": str(self.home / "q"), "HEAVY_SLOTS": "1"}
         def job(command):
@@ -496,6 +627,37 @@ class Heavy(Setup):
     def test_a_full_disk_stops_it(self):
         r = self.run_it(BIN / "heavy", "echo", "in", HEAVY_DIR=str(self.home / "q"), HEAVY_MIN_GB="999999")
         self.assertEqual((r.returncode, r.stdout), (75, ""))
+
+class Device(Setup):
+    """The hand-test helper, on a saved screen or with stand-ins for the device's own tools."""
+    HELPER = HOOKS.parent / "skills" / "ship-ticket" / "scripts" / "device.py"
+    ONE = DEVICE
+
+    def device(self, *args, **env):
+        return self.run_it(self.HELPER, self.ONE, *args, PATH=f"{self.home}/bin:{os.environ['PATH']}", HEAVY_DIR=str(self.home / "q"), **env)
+
+    def test_a_whole_list_plays_in_one_step(self):
+        screen = json.dumps([{"type": "Button", "AXLabel": "Save", "frame": {"x": 1, "y": 1, "width": 9, "height": 9}}])
+        self.write("bin/axe", f"#!/bin/sh\n[ $1 = describe-ui ] && echo '{screen}'; exit 0\n").chmod(0o755)
+        self.write("bin/xcrun", f'#!/bin/sh\necho "$@" >> {self.home}/calls\n[ $3 = screenshot ] || [ $4 = screenshot ] && echo picture > "$5"; [ "$4" != "my://broken" ]\n').chmod(0o755)
+        cases = self.write("cases.txt", '# 1 it is saved\nopen my://add\nwait "Save"\nshot one.png\n\n# 2 it says so\nwait "Saved for good" 0.1\nshot never.png\n# 3 the door\nopen my://broken\n# 4 a tap\ngo Save Save 1\n# 5 nobody wrote it\n# 6 a cut-off screen\ntree [\n')
+        r = self.device("play", cases, self.home / "out")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual([row[:7] for row in r.stdout.splitlines()], ["PASS  1", "FAIL  2", "FAIL  3", "PASS  4", "FAIL  5", "FAIL  6", "2 of 6 "], r.stdout)
+        self.assertEqual({f.name for f in (self.home / "out").iterdir()}, {"one.png", "fail-2.txt", "fail-2.png", "fail-3.txt", "fail-3.png", "fail-5.txt", "fail-5.png", "fail-6.txt", "fail-6.png"})
+        self.assertIn("Save", (self.home / "out/fail-2.txt").read_text())
+        self.assertIn("openurl " + self.ONE + " my://add", (self.home / "calls").read_text())
+        again = self.device("play", cases, self.home / "out", "1,4")
+        self.assertEqual((again.returncode, again.stdout.splitlines()[-1]), (0, "2 of 2 cases passed"))
+        self.assertEqual(self.device("play", cases, self.home / "out", "9").returncode, 1)
+
+    def test_a_device_of_another_session_is_refused(self):
+        self.write("bin/axe", "#!/bin/sh\necho '[]'\n").chmod(0o755)
+        self.assertEqual(self.device("tree", CLAUDE_CODE_SESSION_ID="a").returncode, 0)
+        r = self.device("tree", CLAUDE_CODE_SESSION_ID="b")
+        self.assertEqual(r.returncode, 4)
+        self.assertIn("another session", r.stdout)
+        self.assertEqual(self.device("tree", CLAUDE_CODE_SESSION_ID="a").returncode, 0)
 
 class Dev(Setup):
     """One command for every project. The projects here are made of small scripts, so nothing real is built."""
@@ -836,8 +998,83 @@ class Start(Setup):
         self.assertIn("HANDOFF.md", out)
         self.assertIn("one /code-review high", out)
 
+    def log(self, count, cost=2, work=600):
+        """A conversation that was compacted `count` times: `work` seconds of work, then a pause of `cost` seconds before it goes on."""
+        now, rows = 1.79e9, []
+        def row(kind, seconds, **more):
+            nonlocal now
+            now += seconds
+            rows.append(json.dumps({"type": kind, "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + ".000Z", **more}, separators=(",", ":")))
+        for _ in range(count):
+            row("assistant", work, message={"content": [{"type": "text", "text": "done"}]})
+            row("system", 0, subtype="compact_boundary")
+            row("assistant", cost, message={"content": [{"type": "tool_use", "name": "Edit", "input": {}}]})
+        return self.write("projects/p/one.jsonl", "\n".join(rows) + "\n")
+
+    def long(self, log, source="compact", where=None, **more):
+        given = {"cwd": str(where or self.home), "source": source, "transcript_path": str(log), "session_id": "one", **more}
+        return next((x for x in self.run_it(HOOKS / "session_start.py", given=given).stdout.splitlines() if x.startswith("This conversation is long")), "")
+
+    def test_a_long_conversation_is_asked_for_a_handoff(self):
+        self.assertIn("(40 or more compactions, and 0% of the time", self.long(self.log(300)))
+        self.assertEqual(self.long(self.log(40), source="startup"), "")
+        self.assertEqual(self.long(self.log(40), agent_id="a"), "")
+        self.assertEqual(self.long(self.log(39)), "")
+        self.assertEqual(self.long(self.log(19, cost=500)), "")                 # slow, but short
+        self.assertIn("20 compactions", self.long(self.log(20, cost=500)))
+        repo = self.repo("app")
+        self.write("app/.claude/kit.json", '{"handoff": 10}')
+        self.assertIn("a handoff is due", self.long(self.log(10), where=repo))
+        self.write("app/.claude/kit.json", '{"handoff": false}')
+        self.assertEqual(self.long(self.log(90), where=repo), "")
+
+    def handoff(self, *args, cwd=None):
+        return self.run_it(HOOKS.parent / "skills/handoff/scripts/handoff.py", *args, cwd=cwd, CLAUDE_CODE_SESSION_ID="one", HEAVY_DIR=str(self.home / "q"))
+
+    def test_a_handoff_keeps_the_words_and_is_checked(self):
+        repo, key = self.repo("app"), "ghp_" + "a" * 36
+        self.run_it("git", "worktree", "add", "-q", self.home / "tree", cwd=repo)
+        person = {"origin": {"kind": "human"}}
+        rows = [{"type": "user", **person, "message": {"content": "build <b> the shop"}},
+                {"type": "user", "message": {"content": "This session is being continued from before: build"}},
+                {"type": "user", "isMeta": True, "message": {"content": "machine words"}},
+                {"type": "user", "origin": {"kind": "task-notification"}, "message": {"content": "a task ended"}},
+                {"type": "attachment", "attachment": {"type": "queued_command", **person, "prompt": [{"type": "text", "text": "<system-reminder>\nnoise\n</system-reminder>\nnever push"}]}},
+                {"type": "user", **person, "message": {"content": [{"type": "text", "text": f"the key is {key}"}]}},
+                {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t", "name": "Bash", "input": {"command": "make x"}}]}},
+                {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t", "is_error": True, "content": [{"type": "text", "text": "Exit code 2\nno rule for x"}]}]}},
+                {"type": "pr-link", "prUrl": "https://github.com/a/b/pull/9"}]
+        self.write(".claude/projects/p/one.jsonl", "".join(json.dumps({**r, "timestamp": f"2026-12-25T10:{n:02}:00.000Z"}, separators=(",", ":")) + "\n" for n, r in enumerate(rows)))
+        self.write(".claude/CLAUDE.md")
+        r = self.handoff("collect", "shop", cwd=self.home / "tree")
+        self.assertIn("3 messages", r.stdout, r.stderr)
+        folder = repo / ".claude/handoff/shop"                                   # in the main folder, not in the worktree
+        words, trace = (folder / "WORDS.md").read_text(), (folder / "TRACE.md").read_text()
+        self.assertEqual([w in words for w in ("build <b> the shop", "never push", "(a key, masked)", key, "noise", "machine", "a task ended", "continued")], [True] * 3 + [False] * 5)
+        self.assertIn("1x Bash: make x | no rule for x", trace)
+        self.assertIn("https://github.com/a/b/pull/9", trace)
+        self.assertEqual(self.run_it("git", "status", "--porcelain", cwd=repo).stdout, "")
+        self.assertEqual(self.handoff("check", folder).returncode, 1)
+        for page in ("START.md", "MISTAKES.md", "PROMPT.md"):
+            (folder / page).write_text(re.sub(r"\[\[fill in[^\]]*\]\]", "done", (folder / page).read_text()))
+        r = self.handoff("check", folder)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.handoff("collect", "shop", cwd=repo)
+        self.assertIn("done", (folder / "START.md").read_text())                 # what was written stays
+        self.assertIn(f"Its handoff is in {folder}", self.long(self.log(40)))
+        self.assertIn("handoff/shop/START.md", self.run_it(HOOKS / "session_start.py", given={"cwd": str(self.home / "tree")}).stdout)
+        self.write("My App/main.py")
+        (folder / "START.md").write_text((folder / "START.md").read_text() + f"\nWork in {self.home}/My App itself, see `{HOOKS}/session_start.py:12` and the routes `/api/v1/orders` and `/library/{{id}}/books`.\n")
+        self.assertEqual(self.handoff("check", folder).returncode, 0)
+        self.write("app/docs/run/keep")
+        r = self.handoff("collect", "--in", repo / "docs/run", cwd=repo)
+        self.assertEqual((r.returncode, "git does not ignore" in r.stderr, (repo / "docs/run/WORDS.md").exists()), (1, True, False))
+        (folder / "START.md").write_text((folder / "START.md").read_text() + f"\nSee `{self.home}/gone/x.md`. {key}\n")
+        r = self.handoff("check", folder)
+        self.assertEqual((r.returncode, "does not exist" in r.stdout, "holds a key" in r.stdout), (1, True, True), r.stdout)
+
     def test_it_never_fails(self):
-        for given in ({}, {"cwd": "/nowhere"}, {"cwd": str(self.home)}):
+        for given in ({}, {"source": "compact", "transcript_path": "/nowhere"},  {"cwd": "/nowhere"}, {"cwd": str(self.home)}):
             self.assertEqual(self.run_it(HOOKS / "session_start.py", given=given).returncode, 0)
 
 class Plugin(Setup):
@@ -846,7 +1083,7 @@ class Plugin(Setup):
 
     def copy(self, where):
         """The parts of the kit that the addresses need, in a folder as Claude Code keeps a downloaded version."""
-        for part in ("hooks/session_start.py", "hooks/merge_rule.py", "hooks/agent_limit.py", "bin/heavy", ".claude-plugin/plugin.json"):
+        for part in ("hooks/session_start.py", "hooks/merge_rule.py", "hooks/agent_limit.py", "hooks/long_session.py", "bin/heavy", ".claude-plugin/plugin.json"):
             self.write(f"{where}/{part}", (HOOKS.parent / part).read_text()).chmod(0o755)
         return self.home / where
 

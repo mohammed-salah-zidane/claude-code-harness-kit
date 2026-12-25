@@ -2,7 +2,7 @@
 
 [Back to the front page](../README.md)
 
-Four agents, six workflow skills, eight guards and hooks that run by themselves, six small commands, one page of working rules and a set of tuned settings. They come from one developer's daily work on mobile apps, a website and two back ends, with everything specific to those products taken out.
+Four agents, seven workflow skills, eight guards and hooks that run by themselves, six small commands, one page of working rules and a set of tuned settings. They come from one developer's daily work on mobile apps, a website and two back ends, with everything specific to those products taken out.
 
 Skills and agents carry the plugin's name. `/kit:graph` and plain `/graph` start the same skill, unless your project or your own `~/.claude/skills` has one called `graph`; then the plain name is yours.
 
@@ -15,6 +15,7 @@ Skills and agents carry the plugin's name. `/kit:graph` and plain `/graph` start
 | `/kit:graph` | A large task with separable parts | [A run with several builders](flow.md#inside-a-graph-run). Only you can start it. |
 | `kit:design-gate` | Anything a person sees | Six gates: drawn, read, built, checked by somebody else, corrected, shown. The other skills and agents point to it. |
 | `/kit:release-notes` | A release | Keeps what a person would notice or the business depends on, and writes every language folder that exists. |
+| `/kit:handoff` | A conversation that has become too long | Writes what a fresh session needs: the state, everything you asked for, the mistakes with their rules, and the prompt to paste. [When it is due](projects-and-teams.md#when-a-conversation-is-too-long) is measured. |
 | `/kit:architecture` | A new project, or one you do not know yet | Chooses an architecture with you, or writes down the one the code already follows, as one contract file with checks. Only you can start it. |
 
 ## Agents
@@ -35,7 +36,7 @@ They are on the PATH in every Claude Code session. They also have fixed addresse
 | Command | What it does |
 |---|---|
 | `dev` | Builds, tests, checks and runs any project through its own commands: Makefile, package.json, Xcode, Gradle, Flutter, .NET, Cargo, Go and Python. It runs one test or all of them, keeps the long output in a file, skips full tests that already passed on exactly the same files, and never deploys, releases or cleans. Where it guesses wrong, `dev init` writes `.claude/dev.json` for you to correct. |
-| `heavy <command>` | One queue for builds, suites and renders of every session on the machine. Two run at a time, and a third while memory is not short. The next place goes to the session with the fewest running jobs, so one busy session never blocks the others. None starts below 10 GB of free disk. |
+| `heavy <command>` | Shares the machine between the builds, suites and renders of every session. Two always run, a third while memory is not short, and up to six while the processor is idle. A job that was short before has its own place, a job that hangs gives its place away, and two test runs on one simulator wait for each other while the rest goes past them. The next place goes to the session with the fewest running jobs. None starts below 10 GB of free disk. `heavy --hold <device>` keeps a simulator or an emulator for one session. [What it gains](why.md#what-was-measured-and-what-was-not) was measured. |
 | `agents` | [How many agents](projects-and-teams.md#how-many-agents) may work at once in this session: `agents 3`, `agents all`. With nothing set there is no limit. |
 | `device` | The simulators and emulators that every session reuses, and the ones made for one task. `device done <task>` removes those. |
 | `clean` | Sizes by kind, and deletes only the kinds you approved. Nothing is approved at the start. |
@@ -50,7 +51,7 @@ They are on the PATH in every Claude Code session. They also have fixed addresse
 | `review_rule.py` | Before a pull request opens or merges, by a command or an MCP tool | Refuses one with code in it when no `/code-review` of that work ran, in any project. Drafts, releases and texts need none, and `{"review": false}` in `.claude/kit.json` switches it off for a project. |
 | `agent_limit.py` | Before an agent starts, and when it ends | Counts the agents of the session and refuses one above the limit you set. Without a limit it only counts. |
 | `guard_files.py` | Before an edit | Refuses edits to generated files and names what to edit instead. |
-| `session_start.py` | When a session starts | Says that the setup holds here and names the order of a task, then where the work stands: the branch, the files not committed, the page that names the next step, a limit on agents when one is set, the parts `dev` can build, jobs in the queue and a disk that is nearly full. |
+| `session_start.py` | When a session starts | Says that the setup holds here and names the order of a task, whether the conversation has become so long that a handoff is due, then where the work stands: the branch, the files not committed, the page that names the next step, a limit on agents when one is set, the parts `dev` can build, jobs in the queue and a disk that is nearly full. |
 | `builder_stop.py` | When a builder finishes | Tidies its scratch folder and hands it the next brief from its queue. |
 | `setup_stop.py` | When a turn ends | Does nothing unless you use `sync-setup`; then a turn that changed a shared file does not end while the copies differ. |
 
