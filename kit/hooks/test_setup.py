@@ -1048,7 +1048,7 @@ class Start(Setup):
         self.write(".claude/CLAUDE.md")
         r = self.handoff("collect", "shop", cwd=self.home / "tree")
         self.assertIn("3 messages", r.stdout, r.stderr)
-        folder = repo / ".claude/handoff/shop"                                   # in the main folder, not in the worktree
+        folder = repo / ".handoff/shop"                                   # in the main folder, not in the worktree
         words, trace = (folder / "WORDS.md").read_text(), (folder / "TRACE.md").read_text()
         self.assertEqual([w in words for w in ("build <b> the shop", "never push", "(a key, masked)", key, "noise", "machine", "a task ended", "continued")], [True] * 3 + [False] * 5)
         self.assertIn("1x Bash: make x | no rule for x", trace)

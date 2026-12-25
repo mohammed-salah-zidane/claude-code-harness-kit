@@ -68,7 +68,7 @@ A conversation is compacted when it is full. After dozens of times it reads file
 - the conversation was compacted 40 times;
 - from 20 times on, a third of the time since the last 15 went into compacting and finding the way back.
 
-On 207 conversations of three weeks this named 14, after 2 to 22 hours of work. Nothing is stopped. Claude goes on with the piece in hand, writes the pages while builds run, and gives you the prompt for a fresh session at the end of that piece. `/kit:handoff` does the same whenever you want it. The pages lie in `.claude/handoff/`, which git ignores.
+On 207 conversations of three weeks this named 14, after 2 to 22 hours of work. Nothing is stopped. Claude goes on with the piece in hand, writes the pages while builds run, and gives you the prompt for a fresh session at the end of that piece. `/kit:handoff` does the same whenever you want it. The pages lie in `.handoff/`, which git ignores.
 
 `{ "handoff": 25 }` in `.claude/kit.json` sets another number, and `{ "handoff": false }` switches it off.
 

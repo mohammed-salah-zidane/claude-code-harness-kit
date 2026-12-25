@@ -25,7 +25,7 @@ import merge_rule
 KIT = Path(__file__).resolve().parent.parent
 HOME = Path.home() / ".claude"
 BIN = HOME / "bin"
-PAGES = [".claude/handoff/*/START.md", "HANDOFF.md", "NEXT.md", ".claude/graph/*/NEXT.md", ".claude/worktrees/*.evidence/graph/handoff/START.md"]
+PAGES = [".handoff/*/START.md", "HANDOFF.md", "NEXT.md", ".claude/graph/*/NEXT.md", ".claude/worktrees/*.evidence/graph/handoff/START.md"]
 
 ORDER = ("The shared setup holds here, whether the person names it or not: ~/.claude/CLAUDE.md and this project's own rules. The order of a task: design first "
          "when people see it; all of it built with its tests; one /code-review high; its fixes in one batch; the latest base branch; the full tests "

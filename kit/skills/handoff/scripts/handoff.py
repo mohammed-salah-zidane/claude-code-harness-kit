@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """handoff: gathers what a fresh session needs and checks the pages. The session writes the pages; this file never guesses.
 
-  handoff.py collect <name>            into .claude/handoff/<name>/ of the project's main folder (git ignores it)
+  handoff.py collect <name>            into .handoff/<name>/ of the project's main folder (git ignores it)
   handoff.py collect --in <folder>     into a folder that exists, such as the handoff folder of a /graph run
       WORDS.md   everything the person wrote in this conversation, in order, with the time; keys are masked
       TRACE.md   the branch, the files not committed, the worktrees, the pull requests, the queue, and the commands that failed
@@ -163,7 +163,7 @@ def collect(argv):
     elif len(argv) == 1 and re.fullmatch(r"[\w.-]*\w", argv[0]):
         name = argv[0]
         common = sh("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
-        base = (Path(common).parent if common.endswith("/.git") else root) / ".claude" / "handoff"
+        base = (Path(common).parent if common.endswith("/.git") else root) / ".handoff"  # not under .claude: Claude Code asks before each edit there
         folder = base / name
         folder.mkdir(parents=True, exist_ok=True)
         (base / ".gitignore").write_text("*\n")

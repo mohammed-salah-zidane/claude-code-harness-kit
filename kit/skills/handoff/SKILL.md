@@ -36,7 +36,7 @@ A conversation that was compacted dozens of times pays for it at every step: it 
 5. **`PROMPT.md`**: the outline is ready; fill its gaps. It names the skill the work runs under, so the fresh session follows the setup from its first step.
 6. **Check.** `handoff.py check <folder>` until it says `ready`. For work of several parts, one fresh `kit:scout` reads only `PROMPT.md` and the pages it names and answers in five lines: what it would do first, where, what it may not do, and what it could not find out. Fill what was missing.
 
-No secrets in any page, and nothing in a shared repository: git ignores `.claude/handoff/`.
+No secrets in any page, and nothing in a shared repository: git ignores `.handoff/`.
 
 ## At the end of the piece
 
