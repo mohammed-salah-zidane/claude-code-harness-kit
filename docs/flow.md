@@ -15,6 +15,19 @@ The [chart on the front page](../README.md#the-whole-flow) shows the same steps 
 9. **The pull request opens ready, with its evidence:** what and why, the changes, the hand test, the open gaps and the local runs. Nothing waits on a cloud run or a review bot. When you work alone it then merges by itself, or on your word. In a team it waits: a teammate reviews it, and nothing merges before the approval. [One line in the project](projects-and-teams.md#who-merges) decides.
 10. **The state lives in files:** the log, the evidence folder and the run file. Compacting or clearing the conversation loses nothing. When a conversation has become [too long](projects-and-teams.md#when-a-conversation-is-too-long), `/kit:handoff` moves the work to a fresh one at the end of a piece.
 
+## A small change
+
+The steps above are for a feature. A small fix keeps what makes it safe and drops what only a big one needs. `dev size` reads the diff and names the path, so nobody has to judge it by feeling:
+
+| Path | When | What it keeps |
+|---|---|---|
+| words | only texts or pictures | the project's checks, one look |
+| quick | at most 6 code files and 150 lines, nothing risky | a test that fails without the fix, one review, the tests once, a hand test of what changed |
+| careful | as small, but it touches money, saved data, sign-in or security | the quick path, a second look at the review's fixes, and what happens when it goes wrong |
+| full | everything else | all of the steps above |
+
+Whoever builds may take a bigger path, never a smaller one. A project names its own risky folders in `.claude/kit.json`: `{ "careful": ["^api/ledger/"] }`. Small fixes that are ready together share one pull request, so they are tested once.
+
 ## Inside a `/graph` run
 
 - **The lead plans, the builders build.** The lead writes one run file with the groups of work in the order a person meets them. One fresh `reviewer` on the strongest model reads only the plan and the list of designs, once, and answers in ten lines: what is missing, what is in the wrong order, what will be built twice.

@@ -33,7 +33,7 @@ The working rules and the tuned settings are a second step: see [the full setup]
   <img width="100%" src="docs/images/flow-light.svg" alt="The whole flow. Before the code: a ticket, a bug or an idea is checked. If it is not real, the work stops with the reason on the ticket. If a person can see the change, its design comes next; when there is none, it is made first and you approve it. Then the plan. The code: one change is built whole, with its tests. Several parts run as /graph: one second look at the plan, builders with contracts, and the lead checks every part. The checks, each once: one review of the whole change, all fixes in one batch with one quick review, the latest base branch and then the full tests, one hand test per platform, and a pull request that opens ready with its evidence. Then the merge: by itself for one person, after a teammate approved it in a team.">
 </picture>
 
-[Every step in words](docs/flow.md), and what happens inside a `/graph` run.
+[Every step in words](docs/flow.md), and what happens inside a `/graph` run. [A small fix](docs/flow.md#a-small-change) takes a lighter path: `dev size` reads the change and names it.
 
 ## Two sessions, one machine
 
@@ -54,7 +54,7 @@ Builds and tests of every session are shared out by one manager, [by what the ma
 - **`/kit:release-notes`** keeps what a person would notice, and writes every language the project has.
 - **`/kit:handoff`** moves a conversation that has become too long to a fresh one: the state, everything you asked for, the mistakes with their rules, and the prompt. A script measures when it is due.
 - **`/kit:architecture`** chooses an architecture with you, or writes down the one the code already follows.
-- **`dev test`** finds the project's own test commands, waits for a free place, and prints only the result and the lines that failed. `dev build` and `dev check` do the same.
+- **`dev test`** finds the project's own test commands, waits for a free place, and prints only the result and the lines that failed. `dev build` and `dev check` do the same, and `dev size` says how much checking a change needs.
 
 ## What it refuses
 

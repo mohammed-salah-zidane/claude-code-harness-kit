@@ -11,7 +11,7 @@ The plugin is the same in every project. What belongs to one project stays in th
 | `CLAUDE.md` | Its commands, hard rules, decisions and traps. Where it differs from the general rules, it wins. `templates/project-CLAUDE.md` is a model. | You |
 | `.claude/rules/*.md` | Rules that load only when matching files are touched: architecture, design system, languages, platform parity. `templates/rules/` has outlines. | You, or `/architecture` |
 | `.claude/dev.json` | What `dev` should run, when its own reading is not right | `dev init`, then you |
-| `.claude/kit.json` | [Who merges a pull request](#who-merges), [how many agents work at once](#how-many-agents), and [when a conversation is too long](#when-a-conversation-is-too-long) | `/ship-ticket`, with you, on its first run |
+| `.claude/kit.json` | [Who merges a pull request](#who-merges), [how many agents work at once](#how-many-agents), [when a conversation is too long](#when-a-conversation-is-too-long), and [which folders are risky](flow.md#a-small-change) | `/ship-ticket`, with you, on its first run |
 | `.claude/ship-ticket/profile.md` | Tracker, branches, platforms, commands, devices, languages | `/ship-ticket`, with you, on its first run |
 | `.claude/ship-design/profile.md` | Where the design is and how it is read, tokens, platforms, languages | `/ship-design`, the same way |
 | `.claude/release-notes/profile.md` | Where the notes live, languages, the voice | `/release-notes`, the same way |

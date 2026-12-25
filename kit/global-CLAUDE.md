@@ -9,6 +9,14 @@ A new feature, or a change a person can see, starts from its design, never from 
 ## The order of one task
 Build all of it with its tests. Review it once. Fix the findings in one batch. Bring in the latest base branch. Run the full tests once. Hand test once. Then the pull request opens ready, with a clear body (what and why, the changes, the hand test, the open gaps, the local runs), and merges as the project's rules say. Every run happens on this machine. Nothing waits on GitHub Actions or a review bot, and Copilot is never requested.
 
+**The path fits the change.** A bug, a suggestion and a feature go the same way, only as far as their size and risk ask. `~/.claude/bin/dev size` reads the diff and names the path with its steps; a bigger path may be taken, never a smaller one:
+- **words** (texts, pictures): the project's checks and one look. No review, no app tests.
+- **quick** (at most 6 code files and 150 lines, nothing risky): done here and now by the lead, with no plan, log, agent or other session. One test that fails without the fix, one review, `dev check` once, a hand test of what changed only.
+- **careful** (as small, but it touches money, sync, saved data, sign-in, payments or security): the quick path, and one quick review of the fixes, and a hand test that also covers what happens when it goes wrong.
+- **full**: everything else, in the order above.
+
+What makes a small change safe is never dropped: its test, its review, the tests of everything that uses the changed code, and the look at it on a device. A cause is found before it is fixed, in every size. Small fixes that are ready together go in one branch and one pull request, so they are tested once. A plain bug I find or name myself is fixed in the same pass, not offered for later; I ask first only when the fix changes what the product does, needs a design, or is a large piece of its own.
+
 ## Code review
 A review request in any wording (review, `/review`, QA, pre-commit review) and every pull request get one review per diff: `/code-review` at `high`, nothing else, no wrapper and no second pass. That one pass is a full professional review: bugs, business logic, the effect on conversion and retention (sign-up, onboarding, paywall and purchase paths, dead ends, funnel analytics), the project's architecture and rules (layers, SOLID, its UI pattern, DI), maintainability and scale. `high`, not `xhigh` or `max`, keeps it short. Report each finding once, by severity, with `file:line` and a failure scenario. A diff that was reviewed and has not changed is not reviewed again.
 
@@ -17,6 +25,7 @@ Fixes are checked in one batch, by risk:
 - A batch that changes only words, colors or spacing gets no review: scripts check it.
 - Minor findings never start another round.
 - A second quick review runs only when the fixes touched money, sync, saved data or security.
+- On the quick path the fixes are read once more by the lead, with no further review.
 
 ## Tests
 Write each test with its code. The full tests run once for a task, after the review and its fixes, on code that already holds the latest base branch: the new tests, the suites, the repository's checks. Fix every failure in one go and run only what failed again. The full tests run a second time only when other work reached the base branch before the merge. No runs after each step, and no red or green proof runs. A fix made after the hand test runs only its own tests. The hand test repeats only the cases that failed, once, at the end.

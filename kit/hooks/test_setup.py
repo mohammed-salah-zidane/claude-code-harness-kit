@@ -702,6 +702,50 @@ class Dev(Setup):
         self.dev("test", "make")
         self.assertEqual(self.runs(), 3)
 
+    def test_the_size_of_a_change_names_its_path(self):
+        git = lambda *a: subprocess.run(["git", "-C", str(self.home / "app"), *a], check=True, capture_output=True)
+        size = lambda: self.dev("size", "start").stdout
+        for name in ("src/list.swift", "src/SyncManager.swift", "docs/a.md"):
+            self.write(f"app/{name}", "one\n")
+        git("add", "-A"); git("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qm", "start"); git("branch", "start")
+        self.assertIn("nothing has changed", size())
+        self.write("app/docs/a.md", "two\n")
+        self.assertTrue(size().startswith("words:"), size())
+        self.write("app/src/list.swift", "two\n")
+        self.assertTrue(size().startswith("quick: 1 code file,"), size())
+        self.write("app/Tests/ListTests.swift", "a test\n" * 400)
+        self.assertTrue(size().startswith("quick:"), size())  # tests never make a change bigger
+        self.write("app/src/list.swift", 'run("DELETE FROM notes")\n')
+        self.assertTrue(size().startswith("careful:"), size())
+        self.write("app/src/list.swift", "two\n")
+        self.write("app/.claude/kit.json", '{"careful": ["^src/list"]}')
+        self.assertTrue(size().startswith("careful:"), size())
+        (self.home / "app/.claude/kit.json").unlink()
+        self.write("app/src/SyncManager.swift", "two\n")
+        self.assertIn("SyncManager.swift", size())
+        git("add", "-A"); git("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qm", "the fix")
+        self.assertTrue(size().startswith("careful:"), size())
+        self.write("app/src/new.swift", "line\n" * 151)
+        self.assertTrue(size().startswith("full:"), size())
+        self.assertEqual(self.dev("size", "nowhere").returncode, 2)
+
+    def test_what_counts_as_code_and_whose_change_it_is(self):
+        git = lambda *a, where="app": subprocess.run(["git", "-c", "user.name=a", "-c", "user.email=a@b", "-C", str(self.home / where), *a], check=True, capture_output=True)
+        git("add", "-A"); git("commit", "-qm", "start"); git("branch", "start")
+        for name, path in {"bin/tool": "quick", "docs/openapi.yaml": "quick", "src/FetchLatest.swift": "quick", "Dockerfile": "quick",
+                           "web/tests/a.js": "quick", "docs/page.html": "words", "requirements.txt": "quick", "docs/specs/payments.yaml": "careful", "spec/pay_spec.rb": "quick", "notes.txt": "words", "l10n/de.json": "words", "a.png": "words"}.items():
+            file = self.write(f"app/{name}", "one\n")
+            self.assertTrue(self.dev("size", "start").stdout.startswith(path), f"{name}: {self.dev('size', 'start').stdout}")
+            file.unlink()
+        self.write("app/src/FetchLatest.swift", "line\n" * 200)
+        self.assertTrue(self.dev("size", "start").stdout.startswith("full:"))
+        inner = self.repo("app/other")
+        self.write("app/other/package.json", json.dumps({"scripts": {"test": "true"}}))
+        git("add", "-A", where="app/other"); git("commit", "-qm", "start", where="app/other"); git("branch", "start", where="app/other")
+        self.assertTrue(inner.is_dir())
+        self.assertIn("nothing has changed", self.dev("size", "other", "start").stdout)
+        self.assertEqual(self.dev("size", "start", "main").returncode, 2)
+
     def test_it_never_deploys_cleans_or_guesses(self):
         for args in (["deploy"], ["clean"], ["ship"], ["build", "nowhere"], ["test", "--fast"], ["run", "x"]):
             r = self.dev(*args)

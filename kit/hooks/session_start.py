@@ -29,7 +29,8 @@ PAGES = [".handoff/*/START.md", "HANDOFF.md", "NEXT.md", ".claude/graph/*/NEXT.m
 
 ORDER = ("The shared setup holds here, whether the person names it or not: ~/.claude/CLAUDE.md and this project's own rules. The order of a task: design first "
          "when people see it; all of it built with its tests; one /code-review high; its fixes in one batch; the latest base branch; the full tests "
-         "once; one hand test; the pull request. No step is skipped and none is done twice.")
+         "once; one hand test; the pull request. No step is skipped and none is done twice. A small change takes a lighter path: `~/.claude/bin/dev size` "
+         "reads the diff and names its steps.")
 
 def out(*args, cwd=None, seconds=4):
     try:

@@ -8,6 +8,7 @@ waits its turn in the shared queue, keeps the long output in a file, and prints 
   dev build android -- --info       everything after -- goes to the project's own command
   dev boot | shot [part] [file]     starts this project's own phone; saves a picture of its screen
   dev last [part]                   the last results again, without running anything
+  dev size [part …] [base]          how big and how risky the present change is, and the steps it needs
   dev init                          writes .claude/dev.json from what was found, to correct by hand
 
   --dry    prints the commands and runs nothing
@@ -426,6 +427,59 @@ def one_run(name, part, word, tests, extra, conf, root, dry, again):
     (log.parent / f"{base}.last").write_text(time.strftime("%Y-%m-%d %H:%M  ") + shown + "\n")
     return code, shown
 
+# What nobody runs: texts, pictures, sounds and the words of the app. Every other file counts as code, also one without an ending.
+TEXTS = re.compile(r"(?i)^(?!.*(^|/)([\w.-]*(requirements|constraints)[\w.-]*|CMakeLists)\.txt$).*(\.(md|mdx|markdown|txt|rst|adoc|pdf|docx?|csv|tsv|png|jpe?g|gif|webp|svg|ico|icns|heic|mp4|mov|webm|mp3|wav|m4a|aac|ttf|otf|woff2?|pen|fig|sketch|arb|po|strings|stringsdict|xcstrings)$"
+                   r"|(^|/)(docs?|specs?)/.*\.html$|(^|/)(locales?|l10n|i18n|translations)/[^/]*\.(json|ya?ml)$|/res/values[\w+-]*/strings[^/]*\.xml$|\.xcassets/|(^|/)(LICEN[CS]E|NOTICE|AUTHORS|CODEOWNERS|\.gitignore)$)")
+TESTS = re.compile(r"(^|/)([Tt]ests?|__tests__|\w*[a-z0-9]Tests|androidTest|testFixtures)/|[._-](test|spec)s?\.\w+$|(^|/)test_\w+\.py$|(^|/)spec/.*\.rb$|(^|[a-z0-9])Tests?\.(swift|kt|java|cs)$")
+# Where a small mistake costs money, data or trust. A project adds its own in .claude/kit.json: {"careful": ["^api/ledger/"]}.
+CAREFUL = re.compile(r"sync|migrat|schema|payment|purchase|subscri|paywall|billing|checkout|invoice|refund|payout|wallet|ledger|auth|log_?in|sign_?in|sign_?up|session|password|keychain|"
+                     r"credential|access_?token|crypt|secur|permission|consent|delet|erase|persist|database|core_?data|(^|/)(dao|db|entities|migrations|hooks)/|backup|restore|\.sql$|\.rules$|\.entitlements$|(^|/)\.github/", re.I)
+CAREFUL_IN = re.compile(r"\b(ALTER|DROP|TRUNCATE)\s+TABLE\b|\bDELETE\s+FROM\b|\brm\s+-rf?\b|\bon(Upgrade|Downgrade)\b|\bfallbackToDestructive")
+FILES, LINES = 6, 150
+SMALL = ["here and now, by you: no plan, no log, no agent, no other session", "the fix, with a test that fails without it", "one `/code-review high` of this small change; its findings fixed in one batch",
+         "the latest base branch, then `dev check` once", "a hand test of what changed only, by you, on each app it touches; when nobody can see it, name the tests that cover it",
+         "`dev size` again, then the pull request: a change that has grown takes the bigger path"]
+STEPS = {
+    "words": ["no review and no app test: the project's own checks read it (`dev check`, or `dev lint`)", "what a person sees: one look at it on its screen", "the pull request"],
+    "quick": [*SMALL[:2], SMALL[2] + " and read once more by you", *SMALL[3:]],
+    "careful": [*SMALL[:2], SMALL[2] + ", then one quick review of that batch", SMALL[3], SMALL[4] + "; also what happens when it goes wrong (no signal, closed halfway, an old copy of the data)", SMALL[5]],
+    "full": ["the whole order of a task, as the rules say: `/code-review high`, its fixes in one batch, the latest base branch, `dev check`, the hand test, the pull request"]}
+
+def size(root, parts, chosen, base):
+    """How much this change can break, by script: words, quick, careful or full. Whoever builds may take a bigger path, never a smaller one."""
+    try:
+        more = [re.compile(p) for p in json.loads(text(root / ".claude" / "kit.json") or "{}").get("careful", [])]
+    except (ValueError, re.error, TypeError, AttributeError) as e:
+        raise Problem(f"{root}/.claude/kit.json: {e}")
+    tops = dict.fromkeys(t for t in (out("git", "rev-parse", "--show-toplevel", cwd=at) for at in ([parts[c]["at"] for c in chosen] or [root, *(p["at"] for p in parts.values())])) if t)
+    big, risk, code, seen = [], [], [], 0
+    if not tops:
+        raise Problem("this is no git repository, so there is no change to measure")
+    for top in tops:
+        name = Path(top).name
+        start = next((b for b in ([base] if base else ["origin/develop", "origin/HEAD", "origin/main", "origin/master"]) if out("git", "rev-parse", "-q", "--verify", f"{b}^{{commit}}", cwd=top)), "")
+        if not start:
+            raise Problem(f"{name}: there is no base branch to compare with; name one: dev size main")
+        since = out("git", "merge-base", start, "HEAD", cwd=top) or start
+        rows = [r.split("\t", 2) for r in out("git", "-c", "core.quotePath=false", "diff", "--numstat", "--no-renames", since, cwd=top).splitlines()]
+        new = out("git", "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", cwd=top).splitlines()
+        rows += [[str(text(Path(top) / f).count("\n")), "0", f] for f in new if (Path(top) / f).is_file()]
+        seen += len(rows)
+        mine = [(int(a) + int(d) if a != "-" else 0, f) for a, d, f in rows if not TEXTS.search(f) and not TESTS.search(f)]
+        lines = sum(n for n, _ in mine)
+        code += [f for _, f in mine] or [f for _, _, f in rows if TESTS.search(f) and not TEXTS.search(f)]
+        if len(mine) > FILES or lines > LINES:
+            big.append(f"{name} changes {len(mine)} code files and {lines} lines (small ends at {FILES} files or {LINES} lines)")
+        if risky := [f for _, f in mine if CAREFUL.search(f) or any(p.search(f) for p in more)]:
+            risk.append(f"{name} touches money, data, sign-in or security: {', '.join(risky[:3])}{' …' if len(risky) > 3 else ''}")
+        elif mine and CAREFUL_IN.search("\n".join(r for r in [*out("git", "diff", "-U0", since, "--", *(f for _, f in mine), cwd=top).splitlines(), *("+" + r for f in new if not TEXTS.search(f) and not TESTS.search(f) for r in text(Path(top) / f).splitlines())] if r[:1] in "+-")):
+            risk.append(f"{name} has lines that delete or reshape stored data")
+    if not seen:
+        return print("nothing has changed yet; ask again when the fix is written")
+    path = "full" if big else "careful" if risk else "quick" if code else "words"
+    print(f"{path}: " + ("; ".join(big + risk) or (f"{len(code)} code file{'s' if len(code) > 1 else ''}, small, nothing risky" if code else "only texts or pictures")))
+    print("\n".join(f"  {i}. {s}" for i, s in enumerate(STEPS[path], 1)))
+
 def show(root, conf, parts):
     if not parts:
         return print(f"{root.name}: nothing here that I know how to build. A Makefile, a package.json or .claude/dev.json is enough.")
@@ -452,6 +506,11 @@ def run(argv):
     if not argv:
         return show(root, conf, parts) or 0
     word, rest = argv[0], argv[1:]
+    if word == "size":
+        given = [a for a in rest if a not in parts]
+        if len(given) > 1:
+            raise Problem(f"name one base branch, not {' and '.join(given)}")
+        return size(root, parts, [a for a in rest if a in parts], given[0] if given else "") or 0
     if word == "init":
         path = root / ".claude" / "dev.json"
         if path.exists():
