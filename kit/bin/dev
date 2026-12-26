@@ -339,7 +339,10 @@ def named(part, tests):
             raise Problem("name an Android test with its module: domain:MoneyTest")
         rows = [t.strip(":").rsplit(":", 1) for t in tests]
         android = [(m, "testDebugUnitTest" if "android" in text(Path(part["at"]) / m.replace(":", "/") / "build.gradle.kts").lower() else "test", n) for m, n in rows]
-        form = " ".join(f":{m}:{task} --tests {shlex.quote('*' + n + '*')}" for m, task, n in android)
+        by_task = {}  # Gradle keeps only the last --tests of a task that is named twice
+        for m, task, n in android:
+            by_task.setdefault(f":{m}:{task}", []).append(f"--tests {shlex.quote('*' + n + '*')}")
+        form = " ".join(" ".join([task, *names]) for task, names in by_task.items())
     else:
         form = " ".join(shlex.quote(part["each"].replace("{}", t)) if " " not in part["each"] else part["each"].replace("{}", shlex.quote(t)) for t in tests)
     return part["one"].replace("{tests}", form)

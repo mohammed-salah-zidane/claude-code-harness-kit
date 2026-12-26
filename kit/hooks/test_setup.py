@@ -816,6 +816,12 @@ class Dev(Setup):
         r = self.dev("test", "domain:MoneyTest", where="phone")
         self.assertEqual((r.returncode, "nothing changed" in r.stdout), (0, True), r.stdout + r.stderr)
 
+    def test_two_android_tests_of_one_module_both_run(self):
+        self.write("phone/gradlew", "#!/bin/sh\n:\n").chmod(0o755)
+        shown = self.dev("--dry", "test", "domain:MoneyTest", "data:RowTest", "domain:RateTest", where="phone").stdout
+        self.assertIn(":domain:test --tests '*MoneyTest*' --tests '*RateTest*' :data:test --tests '*RowTest*'", shown)
+        self.assertEqual(shown.count(":domain:test"), 1, shown)
+
     def test_a_phone_that_belongs_to_another_project_comes_last(self):
         phones = [{"udid": "A", "name": "iPhone 1", "state": "Shutdown"}, {"udid": "B", "name": "iPhone 2", "state": "Booted"}]
         self.write("fake/xcrun", f"#!/bin/sh\necho '{json.dumps({'devices': {'x': phones}})}'\n").chmod(0o755)
