@@ -58,7 +58,7 @@ def main():
     if git("merge-base", old, new, needed=False) != old:
         stop("main has commits that develop does not; bring them into develop first")
 
-    print(f"main {old[:9]} -> {new[:9]}\n{git('log', '--format=  %h %s', f'{old}..{new}')}")
+    print(f"main {old[:9]} -> {new[:9]}\n{git('log', '--format=%h %s', f'{old}..{new}')}")
     if git("ls-tree", "--name-only", new, ".github/workflows/") and not any(s in git("log", "-1", "--format=%B", new).lower() for s in SKIPS):
         print("The last commit has no [skip ci], so GitHub Actions may start")
     if not given.word:
