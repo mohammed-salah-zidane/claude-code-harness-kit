@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""release-main: moves main to develop, in a project whose release is exactly that (a website). Only on the owner's yes.
+
+  release-main [-C folder]                shows what main would get, and changes nothing
+  release-main [-C folder] go <commit>    runs the project's checks, then moves main on the server to the commit that was shown
+
+A project allows it in its .claude/kit.json, on develop: {"release": ["npm run check", "npm test"]}. The list is what must
+pass first. Without it nothing moves: an app's main moves with that project's own release command.
+main only goes forward, to the commit that was checked. A forced push, a merge and a pull request are never made. A project
+that waits for a teammate's review (merge_rule.py) is refused.
+"""
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "hooks"))
+import merge_rule
+
+SKIPS = ("[skip ci]", "[ci skip]", "[no ci]", "[skip actions]", "[actions skip]")
+
+def stop(why):
+    sys.exit(f"release-main: {why}")
+
+def main():
+    parser = argparse.ArgumentParser(prog="release-main", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("-C", dest="folder", default=".")
+    parser.add_argument("word", nargs="?", choices=["go"])
+    parser.add_argument("commit", nargs="?", default="")
+    given = parser.parse_args()
+    where = given.folder
+
+    def git(*args, needed=True):
+        r = subprocess.run(["git", "-C", where, *args], capture_output=True, text=True)
+        if r.returncode and needed:
+            stop(f"git {args[0]} failed: {r.stderr.strip()}")
+        return r.stdout.strip() if r.returncode == 0 else ""
+
+    def same():
+        return git("rev-parse", "HEAD") == new and not git("status", "--porcelain", "--untracked-files=all")
+
+    where = root = git("rev-parse", "--show-toplevel")
+    git("fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main", "+refs/heads/develop:refs/remotes/origin/develop")
+    old, new = git("rev-parse", "origin/main"), git("rev-parse", "origin/develop")
+    try:
+        checks = json.loads(git("show", f"{new}:{merge_rule.FILE}", needed=False) or "{}").get("release")
+    except (ValueError, AttributeError):
+        stop(f"{merge_rule.FILE} on develop cannot be read")
+    if not isinstance(checks, list) or not checks or not all(isinstance(c, str) and c.strip() for c in checks):
+        stop(f'this project does not allow it: {merge_rule.FILE} on develop has no {{"release": ["a check", …]}}')
+    if merge_rule.waits(root):
+        stop("changes reach main here through a pull request that a teammate approved")
+    if old == new:
+        print("main already holds develop")
+        return
+    if git("merge-base", old, new, needed=False) != old:
+        stop("main has commits that develop does not; bring them into develop first")
+
+    print(f"main {old[:9]} -> {new[:9]}\n{git('log', '--format=  %h %s', f'{old}..{new}')}")
+    if git("ls-tree", "--name-only", new, ".github/workflows/") and not any(s in git("log", "-1", "--format=%B", new).lower() for s in SKIPS):
+        print("The last commit has no [skip ci], so GitHub Actions may start")
+    if not given.word:
+        print(f"Nothing was moved. After the owner's yes: release-main go {new[:9]}")
+        return
+    if len(given.commit) < 7 or not new.startswith(given.commit):
+        stop(f"name the commit the owner said yes to; develop is now at {new[:9]}")
+    if not same():
+        stop("the checks read this folder, so it must be at develop's last commit with nothing changed")
+    for check in checks:
+        r = subprocess.run(check, shell=True, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+        if r.returncode:
+            print("\n".join(r.stdout.splitlines()[-40:]))
+            stop(f"`{check}` failed, so main stays at {old[:9]}")
+        if not same():
+            stop(f"`{check}` changed this folder, so what it checked is not what would be released; main stays at {old[:9]}")
+        print(f"passed: {check}")
+    git("push", "-q", "origin", f"{new}:refs/heads/main")
+    if git("ls-remote", "origin", "refs/heads/main").split("\t")[0] != new:
+        stop("the server does not show the new main; look before trying again")
+    print(f"main is at {new[:9]}")
+
+main()

@@ -40,6 +40,7 @@ They are on the PATH in every Claude Code session. They also have fixed addresse
 | `agents` | [How many agents](projects-and-teams.md#how-many-agents) may work at once in this session: `agents 3`, `agents all`. With nothing set there is no limit. |
 | `device` | The simulators and emulators that every session reuses, and the ones made for one task. `device done <task>` removes those. |
 | `clean` | Sizes by kind, and deletes only the kinds you approved. Nothing is approved at the start. |
+| `release-main` | Moves `main` to `develop` in a project that [allows it](projects-and-teams.md#a-release-that-only-moves-main), after its checks passed. Without `go` it only shows what `main` would get. |
 | `sync-setup` | Keeps files the same in several folders when they must be copied, keeps local parts local, and stops a private name or a key on its way to a public copy. Most people never need it. |
 
 ## Guards and hooks

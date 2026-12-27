@@ -181,6 +181,86 @@ class Guards(Setup):
             with self.subTest(path.name):
                 self.assertEqual(self.run_it(HOOKS / "guard_files.py", given={"tool_input": {"file_path": str(path)}}).returncode, wanted)
 
+class Release(Setup):
+    """main moves to develop only where the project allows it, forward, and after its checks."""
+
+    def site(self, name, rule='{"release": ["test -f page"]}', files=("page",)):
+        self.run_it("git", "init", "-q", "--bare", "-b", "main", self.home / f"{name}.git")
+        repo = self.repo(name, branches=())
+        self.run_it("git", "remote", "add", "origin", self.home / f"{name}.git", cwd=repo)
+        self.run_it("git", "push", "-q", "origin", "main", "main:develop", cwd=repo)
+        self.run_it("git", "switch", "-q", "-c", "develop", cwd=repo)
+        for file in files:
+            self.write(f"{name}/{file}")
+        if rule:
+            self.write(f"{name}/.claude/kit.json", rule)
+        self.commit(repo, "the new page")
+        self.run_it("git", "push", "-q", "origin", "develop", cwd=repo)
+        return repo
+
+    def commit(self, repo, text):
+        self.run_it("git", "add", ".", cwd=repo)
+        self.run_it("git", "commit", "-q", "--allow-empty", "-m", text, cwd=repo)
+
+    def at(self, repo, branch):
+        return self.run_it("git", "ls-remote", "origin", f"refs/heads/{branch}", cwd=repo).stdout.split("\t")[0]
+
+    def test_it_shows_then_moves(self):
+        repo = self.site("site")
+        old, new = self.at(repo, "main"), self.at(repo, "develop")
+        shown = self.run_it(BIN / "release-main", cwd=repo)
+        self.assertEqual((shown.returncode, self.at(repo, "main")), (0, old), shown.stderr)
+        self.assertIn("the new page", shown.stdout)
+        self.assertIn(f"release-main go {new[:9]}", shown.stdout)
+        moved = self.run_it(BIN / "release-main", "-C", repo, "go", new[:9])
+        self.assertEqual((moved.returncode, self.at(repo, "main")), (0, new), moved.stderr)
+        self.assertIn("already", self.run_it(BIN / "release-main", "go", new[:9], cwd=repo).stdout)
+
+    def test_it_says_when_actions_start(self):
+        repo = self.site("site", files=("page", "sub/page", ".github/workflows/ci.yml"))
+        for folder in (repo, repo / "sub"):
+            self.assertIn("GitHub Actions may start", self.run_it(BIN / "release-main", "-C", folder).stdout)
+        self.commit(repo, "words [skip ci]")
+        self.run_it("git", "push", "-q", "origin", "develop", cwd=repo)
+        self.assertNotIn("GitHub Actions", self.run_it(BIN / "release-main", cwd=repo).stdout)
+
+    def test_only_the_commit_that_was_shown(self):
+        repo = self.site("site")
+        old, shown = self.at(repo, "main"), self.at(repo, "develop")
+        self.commit(repo, "nobody saw this")
+        self.run_it("git", "push", "-q", "origin", "develop", cwd=repo)
+        for words in (("go",), ("go", shown), ("go", self.at(repo, "develop")[:3])):
+            with self.subTest(words):
+                r = self.run_it(BIN / "release-main", *words, cwd=repo)
+                self.assertEqual((r.returncode, self.at(repo, "main")), (1, old), r.stdout)
+                self.assertIn("said yes to", r.stderr)
+
+    def test_it_refuses(self):
+        def ahead(repo):
+            self.run_it("git", "switch", "-q", "main", cwd=repo)
+            self.commit(repo, "only on main")
+            self.run_it("git", "push", "-q", "origin", "main", cwd=repo)
+            self.run_it("git", "switch", "-q", "develop", cwd=repo)
+        def hidden(repo):
+            self.run_it("git", "config", "status.showUntrackedFiles", "no", cwd=repo)
+            self.write("hidden/note")
+        for name, given, change, why in (
+                ("no-rule", {"rule": ""}, None, "does not allow"), ("no-checks", {"rule": '{"release": []}'}, None, "does not allow"),
+                ("one-word", {"rule": '{"release": "true"}'}, None, "does not allow"), ("broken", {"rule": "not json"}, None, "cannot be read"),
+                ("red", {"files": ("other",)}, None, "failed, so main stays"), ("team", {"rule": '{"release": ["true"], "merge": "review"}'}, None, "teammate"),
+                ("changed", {}, lambda repo: self.write("changed/page", "new"), "nothing changed"), ("hidden", {}, hidden, "nothing changed"),
+                ("rewrites", {"rule": '{"release": ["echo good > page", "grep -q good page"]}'}, None, "changed this folder"),
+                ("allowed-only-here", {"rule": ""}, lambda repo: self.write("allowed-only-here/.claude/kit.json", '{"release": ["true"]}'), "does not allow"),
+                ("behind", {}, lambda repo: self.commit(repo, "not pushed"), "nothing changed"), ("ahead", {}, ahead, "develop does not")):
+            with self.subTest(name):
+                repo = self.site(name, **given)
+                if change:
+                    change(repo)
+                old = self.at(repo, "main")
+                r = self.run_it(BIN / "release-main", "go", self.at(repo, "develop"), cwd=repo)
+                self.assertEqual((r.returncode, self.at(repo, "main")), (1, old), r.stdout)
+                self.assertIn(why, r.stderr)
+
 class Review(Setup):
     """A pull request with code waits for its /code-review, in every project."""
 

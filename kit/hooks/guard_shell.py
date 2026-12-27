@@ -56,7 +56,7 @@ for m in re.finditer(START + PREFIX + rf"(git\b{SEG}\bpush\b{SEG})", cmd):
     if not targets or targets == {"HEAD"}:
         targets = {git(where, "branch", "--show-current")}
     if targets & {"main", "master"} and git(where, "rev-parse", "-q", "--verify", "refs/remotes/origin/develop"):
-        refuse("main moves only with a release here, through the project's own release command")
+        refuse(f"main moves only with a release here, through the project's own release command, or `{BIN}/release-main` where the project allows it")
     if targets & {*merge_rule.BASES, git(where, "rev-parse", "--abbrev-ref", "origin/HEAD").removeprefix("origin/")} and merge_rule.waits(where):
         refuse("changes reach this branch through a pull request that a teammate approved; push your own branch and open one")
 

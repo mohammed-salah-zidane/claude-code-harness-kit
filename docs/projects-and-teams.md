@@ -11,7 +11,7 @@ The plugin is the same in every project. What belongs to one project stays in th
 | `CLAUDE.md` | Its commands, hard rules, decisions and traps. Where it differs from the general rules, it wins. `templates/project-CLAUDE.md` is a model. | You |
 | `.claude/rules/*.md` | Rules that load only when matching files are touched: architecture, design system, languages, platform parity. `templates/rules/` has outlines. | You, or `/architecture` |
 | `.claude/dev.json` | What `dev` should run, when its own reading is not right | `dev init`, then you |
-| `.claude/kit.json` | [Who merges a pull request](#who-merges), [how many agents work at once](#how-many-agents), [when a conversation is too long](#when-a-conversation-is-too-long), and [which folders are risky](flow.md#a-small-change) | `/ship-ticket`, with you, on its first run |
+| `.claude/kit.json` | [Who merges a pull request](#who-merges), [how many agents work at once](#how-many-agents), [when a conversation is too long](#when-a-conversation-is-too-long), [which folders are risky](flow.md#a-small-change), and [whether a release only moves `main`](#a-release-that-only-moves-main) | `/ship-ticket`, with you, on its first run |
 | `.claude/ship-ticket/profile.md` | Tracker, branches, platforms, commands, devices, languages | `/ship-ticket`, with you, on its first run |
 | `.claude/ship-design/profile.md` | Where the design is and how it is read, tokens, platforms, languages | `/ship-design`, the same way |
 | `.claude/release-notes/profile.md` | Where the notes live, languages, the voice | `/release-notes`, the same way |
@@ -46,6 +46,16 @@ This is not only advice to the model. With `review`, a guard refuses these comma
 Only people with write access count. The author and bots do not. The rule on the main branch counts too, so a branch cannot switch it off for itself. When GitHub cannot be asked, or the project is on GitLab, a teammate merges on the website.
 
 A guard holds Claude, not people. To hold everyone, also switch on "Require a pull request before merging" for the branch on GitHub.
+
+## A release that only moves `main`
+
+Where work goes through `develop`, a guard refuses a push to `main`: an app's release command moves it. A website often has no such command, because its release is `main` at the same commit as `develop`. Such a project allows it, with the checks that must pass first:
+
+```json
+{ "release": ["npm run check", "npm test"] }
+```
+
+`release-main` shows what `main` would get. After your yes, `release-main go <commit>` runs the checks and moves `main` forward to the commit you saw. It never forces. It refuses when the line is missing on `develop`, when `develop` or the folder changed since, when a check changes a file, when `main` has commits that `develop` lacks, and in a project with `"merge": "review"`.
 
 ## How many agents
 
